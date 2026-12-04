@@ -97,6 +97,9 @@ versions follow [Semantic Versioning](https://semver.org/).
   `sh -c`) in every session, orchestrator included. Lists:
   `FRONT_END_STORES`, `REFUSED_PROGRAMS` in `gate/common.py`. The doctor's
   gate area probes both.
+  Exception: `<home>/userdata/attachments` (`dev` for a dev server) stays
+  readable, so sessions can open files the operator attaches; plain path
+  names only, no `..`, glob or variable (`FRONT_END_OPEN`).
 
 ### Fixed
 

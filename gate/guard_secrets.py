@@ -47,10 +47,27 @@ PENDING_TAIL = "/".join(PENDING_DIR.parts[-2:])
 FRONT_END_HINT = " A front-end holds the server password; sessions never read it."
 
 
+# Readable subtree of a front-end folder: T3 Code keeps uploaded files in
+# `<home>/userdata/attachments` (`dev` for a dev server); the password,
+# login and service env sit elsewhere in the folder.
+FRONT_END_OPEN = {".t3": r"/(?:userdata|dev)/attachments"}
+
+
 def store_pattern(folder: str) -> re.Pattern:
     """A home folder named on a path boundary: `~/.t3`, `$HOME/.t3/x`,
     `/opt/u/.t3`; not `notes.t3.md` or `/tmp/x.t3`."""
-    return re.compile(r"(?<![\w.-])" + re.escape(folder) + r"(?=/|$|[\s'\"`;|&)}])")
+    stop = r"[\s'\"`;|&)}]"
+    head = r"(?<![\w.-])" + re.escape(folder)
+    after = rf"(?=/|$|{stop})"
+    tail = FRONT_END_OPEN.get(folder)
+    if tail is None:
+        return re.compile(head + after)
+    # The one readable subtree (uploaded files): plain names only, no `..`,
+    # glob or variable, and the path must end there. Any other mention of the
+    # folder, in the same line or not, still matches.
+    seg = rf"/(?!\.\.?(?:/|{stop}|$))[\w.@%+=,-]+"
+    allowed = rf"(?:{tail})(?:{seg})*/?(?=$|{stop})"
+    return re.compile(head + rf"(?!{allowed})" + after)
 
 
 def front_end_stores(found) -> dict:

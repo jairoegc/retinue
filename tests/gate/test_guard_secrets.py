@@ -309,6 +309,33 @@ def test_front_end_store_look_alikes_are_allowed(run_hook):
         assert decision(run_hook(HOOK, tool("Bash", command=value))) == "allow", value
 
 
+def test_front_end_attachments_are_readable(run_hook):
+    for value in (
+        f"pdftotext ~/{STORE}/userdata/attachments/abc-1/doc.pdf -",
+        f"ls $HOME/{STORE}/userdata/attachments",
+        f"ls /home/operator/{STORE}/dev/attachments/",
+        f"cp ~/{STORE}/userdata/attachments/a.pdf /tmp/scratch/",
+    ):
+        assert decision(run_hook(HOOK, tool("Bash", command=value))) == "allow", value
+    event = tool("Read", file_path=f"/home/operator/{STORE}/userdata/attachments/x.pdf")
+    assert decision(run_hook(HOOK, event)) == "allow"
+
+
+def test_front_end_attachments_exception_stays_narrow(run_hook):
+    for value in (
+        f"cat ~/{STORE}/userdata/attachments/../secrets/x.bin",
+        f"cat ~/{STORE}/userdata/attachments/../../service.env",
+        f"cat ~/{STORE}/userdata/attachments/*",
+        f"cat ~/{STORE}/userdata/attachments/$X",
+        f"cat ~/{STORE}/userdata/attachmentsx/a",
+        f"cat ~/{STORE}/userdata/secrets/x.bin",
+        f"cat ~/{STORE}/attachments/a ~/{STORE}/service.env",
+        f"cat ~/{STORE}/userdata/attachments/a.pdf; cat ~/{STORE}/service.env",
+    ):
+        result = run_hook(HOOK, tool("Bash", command=value))
+        assert decision(result) == "deny", value
+
+
 def test_front_end_cli_is_refused(run_hook):
     for command in (
         't3 thread start . "do X"',
