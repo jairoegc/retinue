@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "name": "sample",
+  "role_md": "ROLE.md",
+  "description": "A sample agent repo: keeps a list and mails it on request.",
+  "defaults": {
+    "tier": "fast",
+    "max_turns": 30
+  },
+  "requires": {
+    "clis": [
+      "python3"
+    ]
+  },
+  "owns": [
+    "data"
+  ],
+  "gated_scripts": {
+    "bin/send.py": [
+      "show"
+    ]
+  },
+  "persona": {
+    "name": "Sample",
+    "epithet": "Keeper of the list.",
+    "glyph": "S",
+    "colour": "#4a7a8c"
+  }
+}

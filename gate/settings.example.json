@@ -1,0 +1,47 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"<path-to-gate>/gate/guard_secrets.py\""
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__.*|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"<path-to-gate>/gate/guard_external_writes.py\""
+          }
+        ]
+      },
+      {
+        "matcher": "Write|Edit|MultiEdit|NotebookEdit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"<path-to-gate>/gate/guard_state_owners.py\""
+          },
+          {
+            "type": "command",
+            "command": "python3 \"<path-to-gate>/gate/guard_write_grants.py\""
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"<path-to-gate>/gate/record_approval.py\""
+          }
+        ]
+      }
+    ]
+  }
+}

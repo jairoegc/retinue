@@ -1,0 +1,5 @@
+Scheduled routine "$title" (job $job_id). Unattended: nobody can approve anything.
+
+Task: $task
+
+First line: NOTIFY, QUIET or UNREADABLE. Then the summary.

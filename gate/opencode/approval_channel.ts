@@ -1,0 +1,185 @@
+// ----------------------------------------------------------------------------
+//  FILE     approval_channel.ts
+//  PURPOSE  A gate block with a draft id becomes a permission card (Approve /
+//           Decline) in an interactive root session.
+//  PART OF  retinue (gate/opencode)
+//  CREATED  2026-11-29
+// ----------------------------------------------------------------------------
+//  READ     gate-approval-cards design. A granted card records the approval
+//           through record_approval.py, exactly as a typed `approve <id>`;
+//           the caller then runs the guards again, which consume it. The
+//           card's input is built here from the draft the gate raised, never
+//           from model text.
+//  GOTCHA   OpenCode 2.2.7 Permission.assert: resolves on once/always, throws
+//           on reject (and a reject also rejects every other pending request
+//           of that session). An "always" answer saves rules only for the
+//           request's `save` list, which a card never sets; the evaluate hook
+//           below forces `ask` anyway, so a saved rule is never consulted.
+//  GOTCHA   No card where nobody can answer: a delegated or scheduled run (the
+//           run marker), a child session (parentID), or a session OpenCode
+//           runs unattended (assert denies; the block applies as today).
+// ----------------------------------------------------------------------------
+
+import { appendFileSync, mkdirSync } from "node:fs"
+import { dirname } from "node:path"
+import { NAME } from "./product"
+import type { ExecuteInput } from "./gate"
+
+export const CARD_ACTION = `${NAME}.approve`
+const DRAFT_IN_REASON = /draft id ([0-9a-f]{12})\b/
+// OpenCode's own refusals of the card itself: deny rules or nobody present.
+const NO_CARD = /Permission denied|nobody is present/i
+
+export type CardOutcome = "granted" | "declined" | "expired" | "unavailable" | "shared"
+
+export type EvaluateInput = { action: string; effect: string; message?: string }
+
+export type PermissionApi = {
+  assert(arg: {
+    sessionID: string
+    action: string
+    resources: string[]
+    source?: { type: "tool"; messageID: string; id: string }
+  }): Promise<unknown>
+  hook(name: "evaluate", cb: (p: EvaluateInput) => void | Promise<void>): Promise<unknown>
+  list?(arg: { sessionID: string }): Promise<unknown>
+  reply?(arg: { sessionID: string; requestID: string; decision: "reject"; message?: string }): Promise<unknown>
+}
+
+export type ChannelDeps = {
+  permission: PermissionApi
+  isRoot(sessionID: string): Promise<boolean>
+  delegated(): boolean
+  record(draft: string, sessionID: string): Promise<void>
+  log(draft: string, outcome: CardOutcome): void
+  ttlMs: number
+}
+
+export type CardChannel = {
+  /** True: approval recorded, run the guards again. False: throw the block. */
+  offer(i: ExecuteInput, block: Error): Promise<boolean>
+}
+
+// The evaluate hook: a card is always asked, whatever rules or saved
+// "always" answers exist. Other actions are left alone.
+export function forceAsk(p: EvaluateInput): void {
+  if (p.action === CARD_ACTION && p.effect !== "deny") p.effect = "ask"
+}
+
+export function draftOf(reason: string): string | null {
+  return DRAFT_IN_REASON.exec(reason)?.[1] ?? null
+}
+
+// The exact call, as the operator must read it.
+export function callText(i: ExecuteInput): string {
+  const input = (i.input ?? {}) as Record<string, unknown>
+  for (const key of ["command", "code"]) {
+    if (typeof input[key] === "string") return input[key] as string
+  }
+  return JSON.stringify(input)
+}
+
+export function cardText(draft: string, i: ExecuteInput): string {
+  return `draft ${draft}: ${i.tool}: ${callText(i)}`
+}
+
+function gateName(reason: string): string {
+  const at = reason.indexOf(":")
+  return at > 0 && at < 40 ? reason.slice(0, at) : "gate"
+}
+
+function requestsOf(listed: unknown): Array<{ id?: string; action?: string; resources?: string[] }> {
+  if (Array.isArray(listed)) return listed
+  const data = (listed as { data?: unknown } | null)?.data
+  return Array.isArray(data) ? data : []
+}
+
+// An expired card is withdrawn so the front-end stops showing it.
+async function withdraw(permission: PermissionApi, sessionID: string, resource: string): Promise<void> {
+  if (!permission.list || !permission.reply) return
+  try {
+    const pending = requestsOf(await permission.list({ sessionID }))
+    for (const request of pending) {
+      if (request.action !== CARD_ACTION || request.resources?.[0] !== resource || !request.id) continue
+      await permission.reply({ sessionID, requestID: request.id, decision: "reject", message: "expired" })
+    }
+  } catch {
+    // the call is refused either way; a card left showing is answered in vain
+  }
+}
+
+export function approvalChannel(deps: ChannelDeps): CardChannel {
+  // One card per draft and session at a time (design D6).
+  const pending = new Map<string, Promise<unknown>>()
+
+  return {
+    async offer(i, block) {
+      const draft = draftOf(block.message)
+      const sessionID = i.sessionID
+      if (draft === null || !sessionID || deps.delegated()) return false
+      if (!(await deps.isRoot(sessionID))) return false
+      const key = `${sessionID}\n${draft}`
+      const open = pending.get(key)
+      if (open !== undefined) {
+        // One answer releases one call: an identical call waits, then keeps
+        // the block with its draft id.
+        await open.catch(() => {})
+        deps.log(draft, "shared")
+        return false
+      }
+      const resource = cardText(draft, i)
+      const source =
+        i.messageID && i.id ? { source: { type: "tool" as const, messageID: i.messageID, id: i.id } } : {}
+      const asked = deps.permission.assert({ sessionID, action: CARD_ACTION, resources: [resource], ...source })
+      pending.set(key, asked)
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const expiry = new Promise<"expired">((resolve) => {
+        timer = setTimeout(() => resolve("expired"), deps.ttlMs)
+      })
+      let answer: unknown
+      try {
+        answer = await Promise.race([asked.then(() => "granted" as const), expiry])
+      } catch (err) {
+        answer = err
+      } finally {
+        clearTimeout(timer)
+        pending.delete(key)
+      }
+      const gate = gateName(block.message)
+      if (answer === "granted") {
+        await deps.record(draft, sessionID)
+        deps.log(draft, "granted")
+        return true
+      }
+      if (answer === "expired") {
+        asked.catch(() => {})
+        await withdraw(deps.permission, sessionID, resource)
+        deps.log(draft, "expired")
+        throw new Error(
+          `${gate}: approval card for draft ${draft} expired unanswered. The operator may still type ` +
+            `\`approve ${draft}\`; then retry the identical call.`,
+        )
+      }
+      const message = String((answer as Error)?.message ?? answer)
+      if (NO_CARD.test(message)) {
+        deps.log(draft, "unavailable")
+        return false
+      }
+      deps.log(draft, "declined")
+      throw new Error(`${gate}: the operator declined draft ${draft} on its card. Do not retry it unasked.`)
+    },
+  }
+}
+
+// The plugin's log writer: one JSON line per outcome; a write failure loses
+// a doctor count, never the decision.
+export function cardLogger(path: string): (draft: string, outcome: CardOutcome) => void {
+  return (draft, outcome) => {
+    try {
+      mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
+      appendFileSync(path, JSON.stringify({ at: Date.now() / 1000, draft, outcome }) + "\n")
+    } catch {
+      // see above
+    }
+  }
+}

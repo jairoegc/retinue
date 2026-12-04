@@ -1,0 +1,50 @@
+{
+  "office": [
+    "Skill",
+    "Bash(python3:*)",
+    "Bash(soffice:*)",
+    "Bash(pdftotext:*)",
+    "Bash(pdfinfo:*)",
+    "Bash(pdftoppm:*)"
+  ],
+  "mail-read": [
+    "mcp__claude_ai_Gmail__search_threads",
+    "mcp__claude_ai_Gmail__get_thread",
+    "mcp__claude_ai_Gmail__get_message",
+    "mcp__claude_ai_Gmail__list_labels",
+    "mcp__claude_ai_Gmail__list_drafts",
+    "mcp__claude_ai_Gmail__get_draft",
+    "mcp__claude_ai_Microsoft_365__outlook_email_search",
+    "mcp__claude_ai_Microsoft_365__read_resource"
+  ],
+  "mail-draft": [
+    "mcp__claude_ai_Gmail__create_draft",
+    "mcp__claude_ai_Gmail__update_draft",
+    "mcp__claude_ai_Microsoft_365__outlook_create_draft",
+    "mcp__claude_ai_Microsoft_365__outlook_update_draft",
+    "mcp__claude_ai_Microsoft_365__outlook_create_reply_draft",
+    "mcp__claude_ai_Microsoft_365__outlook_create_reply_all_draft"
+  ],
+  "calendar-read": [
+    "mcp__claude_ai_Google_Calendar__list_calendars",
+    "mcp__claude_ai_Google_Calendar__list_events",
+    "mcp__claude_ai_Google_Calendar__get_event",
+    "mcp__claude_ai_Google_Calendar__search_events",
+    "mcp__claude_ai_Google_Calendar__suggest_time",
+    "mcp__claude_ai_Microsoft_365__outlook_calendar_search",
+    "mcp__claude_ai_Microsoft_365__find_meeting_availability"
+  ],
+  "web-research": [
+    "WebSearch",
+    "WebFetch"
+  ],
+  "docs-search": [
+    "mcp__claude_ai_Microsoft_365__sharepoint_search",
+    "mcp__claude_ai_Microsoft_365__sharepoint_folder_search",
+    "mcp__claude_ai_Microsoft_365__read_resource",
+    "mcp__claude_ai_Google_Drive__search_files",
+    "mcp__claude_ai_Google_Drive__read_file_content",
+    "mcp__claude_ai_Google_Drive__download_file_content",
+    "mcp__claude_ai_Google_Drive__get_file_metadata"
+  ]
+}

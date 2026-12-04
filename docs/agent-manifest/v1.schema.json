@@ -1,0 +1,166 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://retinue.invalid/agent-manifest/v1.schema.json",
+  "title": "retinue agent manifest (agent.json), schema 1",
+  "description": "What an agent repo says about itself. recruit.py copies role, role_flags, defaults and gated_scripts into the roster; operator keys (home, org, providers, trusted_mcp, scope, persona override) are refused.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "name"
+  ],
+  "oneOf": [
+    {
+      "required": [
+        "role"
+      ]
+    },
+    {
+      "required": [
+        "role_md"
+      ]
+    }
+  ],
+  "properties": {
+    "schema": {
+      "const": 1
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "role": {
+      "type": "string",
+      "description": "A catalog role."
+    },
+    "role_md": {
+      "type": "string",
+      "description": "Role text inside the repo; adds a role named after `name`."
+    },
+    "role_flags": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Flags of the role `role_md` adds, as a catalog role.json has them; only with `role_md`. recruit.py copies them into the roster entry, which is what takes effect. A flag left out is off, except `persona`, on when `persona` is given.",
+      "properties": {
+        "persona": {
+          "type": "boolean"
+        },
+        "devtask": {
+          "type": "boolean"
+        },
+        "always_on": {
+          "type": "boolean"
+        }
+      }
+    },
+    "description": {
+      "type": "string"
+    },
+    "defaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "toolsets": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "skills": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "allowed_tools": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "max_turns": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "tier": {
+          "enum": [
+            "smart",
+            "standard",
+            "fast"
+          ]
+        },
+        "harness": {
+          "type": "string"
+        }
+      }
+    },
+    "requires": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "clis": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "mcp": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "python": {
+          "type": "string"
+        }
+      }
+    },
+    "owns": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Git-ignored folders holding the user's data."
+    },
+    "gated_scripts": {
+      "type": "object",
+      "description": "Script path inside the repo -> its free subcommands.",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "persona": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "epithet": {
+          "type": "string",
+          "minLength": 1
+        },
+        "glyph": {
+          "type": "string",
+          "minLength": 1
+        },
+        "colour": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        }
+      }
+    }
+  },
+  "dependencies": {
+    "role_flags": [
+      "role_md"
+    ]
+  }
+}

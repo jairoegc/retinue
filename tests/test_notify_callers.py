@@ -1,0 +1,133 @@
+"""The mailbox's notifications to the operator (self-notify D4, group 5).
+
+The notifier itself is faked by conftest; here only the store's side is
+checked: what it hands the notifier, and that it does so after the commit.
+"""
+
+from mailbox import Actors, MailboxError, Store
+
+import pytest
+
+ORCH = "chief@personal"
+
+
+class Clock:
+    def __init__(self, start: float = 1_000_000.0) -> None:
+        self.now = start
+
+    def __call__(self) -> float:
+        return self.now
+
+
+@pytest.fixture
+def mail(tmp_path):
+    names = {
+        ORCH: ("chief", "personal"),
+        "admin@personal": ("admin", "personal"),
+        "docs@personal": ("docs", "personal"),
+        "planner@acme": ("acme/planner", "acme"),
+    }
+    dirs = {}
+    for agent, (folder, _) in names.items():
+        dirs[agent] = tmp_path / "repo" / folder
+        dirs[agent].mkdir(parents=True)
+    roster = {
+        "agents": {
+            a: {"home": str(dirs[a]), "org": org} for a, (_, org) in names.items()
+        }
+    }
+    calls = []
+
+    def notifier(*args):
+        calls.append(args)
+
+    def make(limits=None, hook=notifier):
+        actors = Actors(roster, ORCH, limits) if limits else Actors(roster, ORCH)
+        return Store(tmp_path / "mail.sqlite3", actors, Clock(), notifier=hook)
+
+    yield make, dirs, calls
+
+
+def post(store, dirs, sender, to, kind="question", text="secret words", **kw):
+    request = {"directory": str(dirs[sender]), "session": f"s-{sender}"}
+    request.update(to=to, kind=kind, text=text, **kw)
+    return store.post(request)
+
+
+def test_a_blocker_to_the_orchestrator_notifies_with_pointers_only(mail):
+    make, dirs, calls = mail
+    store = make()
+    out = post(store, dirs, "planner@acme", ORCH, "blocker")
+    assert calls == [("action", "blocker", out["thread"], "planner@acme", "")]
+    assert "secret words" not in repr(calls)
+
+
+def test_an_escalation_is_an_alert(mail):
+    make, dirs, calls = mail
+    out = post(make(), dirs, "planner@acme", ORCH, "escalation")
+    assert calls == [("alert", "escalation", out["thread"], "planner@acme", "")]
+
+
+def test_mail_between_agents_notifies_nobody(mail):
+    make, dirs, calls = mail
+    post(make(), dirs, "admin@personal", "docs@personal")
+    assert calls == []
+
+
+def test_a_rolled_back_post_notifies_nobody(mail, monkeypatch):
+    make, dirs, calls = mail
+    store = make()
+
+    def broken(*args):
+        raise MailboxError("boom")
+
+    monkeypatch.setattr(store, "_join", broken)
+    with pytest.raises(MailboxError, match="boom"):
+        post(store, dirs, "planner@acme", ORCH, "blocker")
+    assert calls == []
+    # The next transaction starts with an empty outbox.
+    monkeypatch.undo()
+    post(store, dirs, "admin@personal", "docs@personal")
+    assert calls == []
+
+
+def test_a_thread_out_of_budget_notifies_its_escalation(mail):
+    make, dirs, calls = mail
+    store = make({"defaults": {"messages": 1}})
+    t = post(store, dirs, "admin@personal", "docs@personal")["thread"]
+    out = post(store, dirs, "docs@personal", "admin@personal", thread=t)
+    assert out["refused"] is True
+    assert len(calls) == 1
+    level, kind, _, agent, verdict = calls[0]
+    assert (level, kind, agent, verdict) == (
+        "alert",
+        "escalation",
+        "engine",
+        f"t-{t}-closed",
+    )
+
+
+def test_a_failing_notifier_never_loses_the_message(mail):
+    make, dirs, _ = mail
+
+    def broken(*args):
+        raise RuntimeError("channel down")
+
+    store = make(hook=broken)
+    out = post(store, dirs, "planner@acme", ORCH, "blocker")
+    assert store.show(out["thread"])["log"][0]["text"] == "secret words"
+
+
+def test_notify_operator_starts_the_notifier_detached(notified):
+    import mailbox
+
+    assert mailbox.notify_operator("action", "blocker", 7, "planner@acme") == "started"
+    assert notified == [
+        {
+            "level": "action",
+            "kind": "blocker",
+            "id": "t-7",
+            "agent": "planner@acme",
+            "verdict": "",
+        }
+    ]

@@ -1,0 +1,4 @@
+Morning check of mail since $since and today's calendar. $failure_rules
+
+Operator preferences:
+$preferences

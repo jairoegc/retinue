@@ -1,0 +1,1 @@
+Scheduled morning brief. Run `python3 bin/brief.py gather`, compose the brief, run `python3 bin/brief.py commit`, then, as your last action, run `$notify_ready` with <N>, <weekday> and <day> filled in. If gather fails, reply with one line saying why and run `$notify_failed` instead.

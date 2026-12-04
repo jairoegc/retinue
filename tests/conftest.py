@@ -1,0 +1,167 @@
+import sys
+from pathlib import Path
+
+ENGINE = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ENGINE / "bin"))
+
+import os
+
+# The suite tests this checkout's own gate/, never the operator's gate
+# checkout: the engine has the gate's layout, so it stands in for it
+# (gate_pin.gate_dir). Set before any module computes its plugin dir.
+os.environ["RETINUE_GATE_DIR"] = str(ENGINE)
+
+import instance
+
+# Runs before any test module imports an engine module, so every module's
+# instance-derived constants come from the neutral example, never from the
+# operator's real instance. test_golden and test_no_leak read the real one
+# on purpose, through instance.DEFAULT_POINTER.
+instance.POINTER = ENGINE / "instance.example"
+
+import tempfile as _tempfile
+
+import state_paths
+
+# Runtime state paths resolve at import against a migration marker in the
+# engine's state folder. The suite never sees this machine's marker: an
+# empty folder stands in, so every module resolves the instance's old
+# folder unless a test points default_state() elsewhere itself.
+_SUITE_STATE = Path(_tempfile.mkdtemp(prefix="retinue-suite-state-"))
+state_paths.default_state = lambda: _SUITE_STATE
+
+
+import oc_service
+import pytest
+
+
+def _no_live_server(self, method, path, body=None):
+    raise AssertionError(
+        f"a test reached the real OpenCode server client: {method} {path}; "
+        "stub oc_service.server_client or override _call"
+    )
+
+
+@pytest.fixture(autouse=True)
+def _no_real_gate_policy(monkeypatch, tmp_path):
+    # grant.py and recruit.py refresh the gate policy as they write; no test
+    # may rewrite the operator's real one, which every live session reads.
+    monkeypatch.setenv("RETINUE_GATE_POLICY", str(tmp_path / "gate-policy.json"))
+
+
+@pytest.fixture(autouse=True)
+def _no_real_probe_records(monkeypatch, tmp_path):
+    # The OpenCode canary records its result for gate status; no test may
+    # write the operator's record. Appended: bin/ wins a name clash.
+    if str(ENGINE / "gate") not in sys.path:
+        sys.path.append(str(ENGINE / "gate"))
+    import probes
+
+    monkeypatch.setattr(probes, "PROBES_FILE", tmp_path / "probes.json")
+
+
+@pytest.fixture(autouse=True)
+def _guard_live_server(monkeypatch):
+    # A test once opened real brief sessions on the operator's server through
+    # the real instance; no test may reach a live server again. A fake client
+    # overrides _call, so it is unaffected.
+    monkeypatch.setattr(oc_service.ServerClient, "_call", _no_live_server)
+
+
+import notify
+
+NOTIFIED: list = []
+
+
+@pytest.fixture(autouse=True)
+def _no_real_notifications(monkeypatch):
+    # schedule, brief and the mailbox notify the operator; no test may reach a
+    # configured channel. Calls are recorded in `notified` for the tests that
+    # assert on them.
+    NOTIFIED.clear()
+
+    def fake_notify(level, **pointers):
+        NOTIFIED.append({"level": level, **pointers})
+        return notify.Outcome(False, "not sent: test")
+
+    def fake_spawn_send(level, popen=None, **pointers):
+        NOTIFIED.append({"level": level, **pointers})
+        return "started"
+
+    monkeypatch.setattr(notify, "notify", fake_notify)
+    monkeypatch.setattr(notify, "spawn_send", fake_spawn_send)
+
+
+@pytest.fixture
+def notified():
+    return NOTIFIED
+
+
+import tempfile
+
+import headless_opencode
+
+_REAL_OPENCODE_RUN = headless_opencode._run
+_TEMP_ROOT = Path(tempfile.gettempdir()).resolve()
+
+
+def _only_fake_opencode(
+    spec, model, account, run_config, opencode_bin, *args, **kwargs
+):
+    # A test once ran the real `opencode run` (a check run whose fixture
+    # assumed the Claude harness) and spent real model calls. Only a fake
+    # binary under the temp dir may start.
+    if not Path(opencode_bin).resolve().is_relative_to(_TEMP_ROOT):
+        raise AssertionError(
+            f"a test reached the real opencode binary: {opencode_bin}; "
+            "stub run_opencode or point it at a fake under tmp_path"
+        )
+    return _REAL_OPENCODE_RUN(
+        spec, model, account, run_config, opencode_bin, *args, **kwargs
+    )
+
+
+@pytest.fixture(autouse=True)
+def _guard_live_opencode_run(monkeypatch):
+    monkeypatch.setattr(headless_opencode, "_run", _only_fake_opencode)
+
+
+import front_end
+
+
+@pytest.fixture(autouse=True)
+def _front_end_state_in_tmp(tmp_path, monkeypatch):
+    # The mailbox reads the session -> thread map on every pending call; no
+    # test may read or write the operator's.
+    d = tmp_path / "front-end-state"
+    monkeypatch.setattr(front_end, "STATE_DIR", d)
+    monkeypatch.setattr(front_end, "THREADS_FILE", d / "threads.json")
+    monkeypatch.setattr(front_end, "FALLBACKS_FILE", d / "fallbacks.jsonl")
+    monkeypatch.setattr(front_end, "LAST_FAILURE_FILE", d / "last-failure")
+
+
+import annotate
+import spawn
+
+
+@pytest.fixture(autouse=True)
+def _annotations_in_tmp(tmp_path, monkeypatch):
+    # The doctor, delegate and the spend tick refresh the pets annotations;
+    # no test may write the operator's file, which the live pulse reads.
+    monkeypatch.setattr(annotate, "DEFAULT_PATH", tmp_path / "annotations.json")
+
+
+@pytest.fixture(autouse=True)
+def _spawned_registry_in_tmp(tmp_path, monkeypatch):
+    # Every open now writes a registry line; no test may write the
+    # instance's. A test that patches SPAWNED_PATH itself still wins.
+    monkeypatch.setattr(spawn, "SPAWNED_PATH", tmp_path / "spawned-guard.json")
+
+
+@pytest.fixture(autouse=True)
+def _notify_secrets_in_tmp(tmp_path, monkeypatch):
+    # The notifier and the doctor's notify area stat the secrets file; no
+    # test may touch the operator's real one.
+    monkeypatch.setenv(
+        "RETINUE_NOTIFY_SECRETS", str(tmp_path / "notify-secrets" / "notify.conf")
+    )

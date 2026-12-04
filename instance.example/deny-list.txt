@@ -1,0 +1,2 @@
+# Example deny-list: identifiers that must never enter the engine.
+acme

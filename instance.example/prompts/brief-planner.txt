@@ -1,0 +1,4 @@
+Morning check of tickets changed since $since. $failure_rules
+
+Operator preferences:
+$preferences

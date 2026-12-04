@@ -1,0 +1,5 @@
+Scheduled check "$title" (job $job_id, runs until $until). Read-only.
+
+Task: $task
+
+First line: NOTIFY, NOTIFY STOP, QUIET or UNREADABLE.

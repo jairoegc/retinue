@@ -1,0 +1,17 @@
+[project]
+name = "retinue"
+version = "0.1.0"
+description = "A personal team of Claude Code agents you delegate to, dressed by theme packs."
+license = "Apache-2.0"
+requires-python = ">=3.10"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py310"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

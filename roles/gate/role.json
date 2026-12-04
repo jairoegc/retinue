@@ -1,0 +1,1 @@
+{"persona": true, "devtask": false, "always_on": false, "allowed_tools": ["Read", "Grep", "Glob"], "max_turns": 10}

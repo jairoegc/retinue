@@ -1,0 +1,8 @@
+{
+  "name": "retinue-gate",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "entry.ts",
+  "exports": { ".": "./entry.ts" }
+}

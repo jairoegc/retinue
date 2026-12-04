@@ -1,0 +1,13 @@
+{
+  "calendar": "Mon..Fri 07:00 UTC",
+  "budget_label": "Credits",
+  "agents": {
+    "planner@acme": {"prompt": "brief-planner", "sources": ["tickets"], "span_from": "tickets"},
+    "admin@personal": {"prompt": "brief-admin", "sources": ["mail", "calendar"], "span_from": "mail"}
+  },
+  "sources": {
+    "tickets": {"words": ["tickets", "tracker"], "bookmarked": true},
+    "mail": {"words": ["mail", "outlook"], "bookmarked": true},
+    "calendar": {"words": ["calendar"], "bookmarked": false}
+  }
+}

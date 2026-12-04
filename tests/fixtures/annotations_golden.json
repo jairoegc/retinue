@@ -1,0 +1,149 @@
+{
+ "contract": "annotations",
+ "version": 1,
+ "written_at": 1800000000.0,
+ "ttl": 1800,
+ "writer": "retinue",
+ "agents": {
+  "app@acme": {
+   "folder": "/root-of-the-household/acme/app",
+   "role": "developer",
+   "worker": true,
+   "persona": null,
+   "label": "app",
+   "look": {
+    "colour": "#808080",
+    "glyph": null,
+    "arrive": "fade",
+    "greet": null
+   }
+  },
+  "chief@personal": {
+   "folder": "/root-of-the-household/chief",
+   "role": "orchestrator",
+   "worker": false,
+   "persona": null,
+   "label": "orchestrator",
+   "look": {
+    "colour": "#c9a227",
+    "glyph": null,
+    "arrive": "fade",
+    "greet": null
+   }
+  },
+  "docs@personal": {
+   "folder": "/root-of-the-household/docs",
+   "role": "docs",
+   "worker": false,
+   "persona": null,
+   "label": "docs",
+   "look": {
+    "colour": "#2f4f6f",
+    "glyph": null,
+    "arrive": "fade",
+    "greet": null
+   }
+  },
+  "healer@personal": {
+   "folder": "/root-of-the-household/healer",
+   "role": "doctor",
+   "worker": false,
+   "persona": null,
+   "label": "doctor",
+   "look": {
+    "colour": "#3a7d44",
+    "glyph": null,
+    "arrive": "fade",
+    "greet": null
+   }
+  },
+  "plan@acme": {
+   "folder": "/root-of-the-household/acme/planning",
+   "role": "planner",
+   "worker": false,
+   "persona": "Plan",
+   "label": "Plan",
+   "look": {
+    "colour": "#123456",
+    "glyph": "◆",
+    "arrive": "from-shadow",
+    "greet": "Where to?"
+   }
+  },
+  "steward@personal": {
+   "folder": "/root-of-the-household/steward",
+   "role": "admin",
+   "worker": false,
+   "persona": null,
+   "label": "Steward",
+   "look": {
+    "colour": "#b5651d",
+    "glyph": "♔",
+    "arrive": "walk-in-east",
+    "greet": "What needs preparing?"
+   }
+  },
+  "tool@acme": {
+   "folder": "/root-of-the-household/acme/tool",
+   "role": "developer",
+   "worker": true,
+   "persona": null,
+   "label": "tool",
+   "look": {
+    "colour": "#808080",
+    "glyph": null,
+    "arrive": "fade",
+    "greet": null
+   }
+  },
+  "warden@personal": {
+   "folder": "/root-of-the-household/warden",
+   "role": "gate",
+   "worker": false,
+   "persona": "Warden",
+   "label": "Warden",
+   "look": {
+    "colour": "#8b1e1e",
+    "glyph": "⚖",
+    "arrive": "fade",
+    "greet": "Show me."
+   }
+  }
+ },
+ "visitors": {
+  "gate": {
+   "label": "Warden",
+   "look": {
+    "colour": "#8b1e1e",
+    "glyph": "⚖",
+    "arrive": "fade",
+    "greet": "Show me."
+   }
+  },
+  "doctor": {
+   "label": "doctor",
+   "look": {
+    "colour": "#3a7d44",
+    "glyph": null,
+    "arrive": "fade",
+    "greet": null
+   }
+  }
+ },
+ "delegations": {
+  "env": "RETINUE_DELEGATED",
+  "summoner_env": "RETINUE_SUMMONER"
+ },
+ "health": {
+  "app@acme": "red",
+  "chief@personal": "green",
+  "plan@acme": "amber"
+ },
+ "limits": {
+  "docs@personal": 1800000540.0
+ },
+ "opencode": {
+  "unit": "/root-of-the-household/.config/systemd/user/retinue-opencode.service",
+  "env_file": "/root-of-the-household/.local/share/retinue/opencode/server-retinue/server.env"
+ }
+}

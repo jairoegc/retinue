@@ -1,0 +1,37 @@
+{
+  "operator": {"name": "Operator", "timezone": "UTC"},
+  "operator_context_providers": ["subscription"],
+  "orgs": {
+    "personal": {"ip": "private", "persona_titles": true},
+    "acme": {}
+  },
+  "repo_root": "~/repo",
+  "opencode": {
+    "bin": null
+  },
+  "instructions": {
+    "max_bytes": null
+  },
+  "orchestrator": {
+    "id": "chief@personal",
+    "display": "Chief",
+    "session_prefix": "chief"
+  },
+  "unit_prefix": "retinue-job",
+  "cast": "~/repo/agents/retinue-casts/office",
+  "overrides": [],
+  "services": {
+    "gate": {
+      "agent": "warden@personal",
+      "settings": "~/repo/agents/warden/.claude/settings.json",
+      "delegated_env": "RETINUE_DELEGATED",
+      "approval_cards": false
+    },
+    "swarm": {
+      "agent": "swarm@personal",
+      "budget_command": ["python3", "~/repo/agents/swarm/bin/swarm.py", "budget"]
+    }
+  },
+  "shared_config": [],
+  "publish": {"allowed": []}
+}

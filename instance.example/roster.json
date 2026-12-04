@@ -1,0 +1,110 @@
+{
+  "agents": {
+    "chief@personal": {
+      "role": "orchestrator",
+      "persona": "Chief",
+      "home": "~/repo/agents/chief",
+      "org": "personal",
+      "delegable": false
+    },
+    "warden@personal": {
+      "role": "gate",
+      "persona": "Warden",
+      "home": "~/repo/agents/warden",
+      "org": "personal",
+      "delegable": true,
+      "allowed_tools": [
+        "Read",
+        "Grep",
+        "Glob"
+      ],
+      "max_turns": 10
+    },
+    "planner@acme": {
+      "role": "planner",
+      "persona": "Planner",
+      "home": "~/repo/acme/planning",
+      "org": "acme",
+      "delegable": true,
+      "allowed_tools": [
+        "Read",
+        "Grep",
+        "Glob",
+        "Skill"
+      ],
+      "max_turns": 20
+    },
+    "admin@personal": {
+      "role": "admin",
+      "persona": "Steward",
+      "home": "~/repo/agents/steward",
+      "org": "personal",
+      "delegable": true,
+      "allowed_tools": [
+        "Read",
+        "Grep",
+        "Glob"
+      ],
+      "max_turns": 15,
+      "toolsets": [
+        "office",
+        "web-research"
+      ]
+    },
+    "medic@personal": {
+      "role": "doctor",
+      "persona": "Medic",
+      "home": "~/repo/agents/medic",
+      "org": "personal",
+      "delegable": true,
+      "allowed_tools": [
+        "Read",
+        "Grep",
+        "Bash(python3 ~/repo/agents/retinue/bin/doctor.py:*)"
+      ],
+      "max_turns": 15
+    },
+    "swarm@personal": {
+      "role": "swarm",
+      "persona": "Swarm",
+      "home": "~/repo/agents/swarm",
+      "org": "personal",
+      "delegable": true
+    },
+    "analyst@personal": {
+      "role": "analyst",
+      "home": "~/repo/agents/analyst",
+      "org": "personal",
+      "delegable": true,
+      "harness": "opencode",
+      "providers": ["subscription", "copilot"]
+    }
+  },
+  "state_files": {
+    "sessions.json": "chief@personal",
+    "devtasks.json": "chief@personal",
+    "health.json": "medic@personal"
+  },
+  "org_providers": {
+    "personal": [
+      "free",
+      "deepseek",
+      "codex",
+      "copilot",
+      "subscription"
+    ],
+    "acme": [
+      "subscription",
+      "copilot",
+      "free"
+    ]
+  },
+  "providers": {
+    "subscription": {
+      "models": {"smart": ["opus"], "standard": ["sonnet"], "fast": ["haiku"]}
+    },
+    "copilot": {
+      "models": {"smart": [], "standard": ["auto"], "fast": ["auto"]}
+    }
+  }
+}
