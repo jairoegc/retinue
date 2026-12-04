@@ -1787,3 +1787,11 @@ def test_stale_ignores_a_finished_overdue_thread(world):
     post(store, dirs, "planner@acme", ORCH, "report", "done")
     clock.tick(25 * 3600)
     assert store.stale()["overdue_threads"] == []
+
+
+def test_sweep_idle_days_overrides_the_task_expiry(world):
+    store, dirs, clock = world
+    a = _task_request(store, dirs, "admin@personal", "docs@personal", "a")
+    clock.tick(3 * 86400)
+    assert store.sweep(dry_run=True)["tasks"] == []
+    assert [t["task"] for t in store.sweep(idle_days=1)["tasks"]] == [a["task"]]

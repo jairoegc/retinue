@@ -730,7 +730,9 @@ class Store:
                 self._close(thread, reason, escalate=escalate)
         return closed
 
-    def _expire_locked(self, dry_run: bool = False) -> list:
+    def _expire_locked(
+        self, dry_run: bool = False, idle_days: float | None = None
+    ) -> list:
         """Cancel tasks idle for `task_idle_days`; a message resets the clock."""
         now = self.clock()
         placeholders = ",".join("?" for _ in TERMINAL_TASK_STATES)
@@ -740,7 +742,11 @@ class Store:
             TERMINAL_TASK_STATES,
         ).fetchall():
             thread = self._thread(task["thread"])
-            days = self.actors.limits_for(thread["org"])["task_idle_days"]
+            days = (
+                idle_days
+                if idle_days is not None
+                else self.actors.limits_for(thread["org"])["task_idle_days"]
+            )
             idle_since = max(float(task["updated_at"]), self._last_activity(thread))
             if now - idle_since <= days * 86400:
                 continue
@@ -756,7 +762,7 @@ class Store:
                 self._set_state(int(task["id"]), "cancelled", EXPIRED_REASON)
         return expired
 
-    def sweep(self, dry_run: bool = False) -> dict:
+    def sweep(self, dry_run: bool = False, idle_days: float | None = None) -> dict:
         """The operator's sweep: close what should be closed, expire what is idle.
 
         Nothing is escalated: the returned report is the operator's, and names
@@ -767,7 +773,7 @@ class Store:
             result = {
                 "dry_run": dry_run,
                 "threads": self._settle_locked(escalate=False, dry_run=dry_run),
-                "tasks": self._expire_locked(dry_run=dry_run),
+                "tasks": self._expire_locked(dry_run=dry_run, idle_days=idle_days),
             }
             self._commit()
             return result
@@ -1983,6 +1989,7 @@ def main(argv: list | None = None) -> int:
     p_close.add_argument("--reason", required=True)
     p_sweep = sub.add_parser("sweep")
     p_sweep.add_argument("--dry-run", action="store_true")
+    p_sweep.add_argument("--idle-days", type=float, default=None)
     p_task = sub.add_parser("task")
     p_task.add_argument(
         "action", choices=("accept", "reject", "progress", "done", "cancel")
@@ -2034,7 +2041,7 @@ def main(argv: list | None = None) -> int:
                 if args.command == "close":
                     result = store.close_thread(args.thread, args.reason)
                 else:
-                    result = store.sweep(dry_run=args.dry_run)
+                    result = store.sweep(dry_run=args.dry_run, idle_days=args.idle_days)
             except MailboxError as exc:
                 print(json.dumps({"error": str(exc)}))
                 return 1
