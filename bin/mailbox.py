@@ -17,7 +17,7 @@
 #           committed (self-notify D4): pointers only, never the text.
 #  GOTCHA   The gate denies every tool call naming the store, and every
 #           shell call naming this script except a delegated run's `post`
-#           and the orchestrator's `threads` / `show`.
+#           and the orchestrator's `threads` / `show` / `close` / `sweep`.
 # ----------------------------------------------------------------------------
 """Durable agent mailbox.
 
@@ -26,8 +26,11 @@ Usage:
     python3 bin/mailbox.py post <to> <kind> "<text>" [--thread T] [--answers M]
     python3 bin/mailbox.py threads [--open]
     python3 bin/mailbox.py show <thread>
+    python3 bin/mailbox.py close <thread> --reason "<text>"   # operator only
+    python3 bin/mailbox.py sweep [--dry-run]                  # operator only
 
-`post` is for delegated runs and routines: the sender is the agent whose
+`close` and `sweep` end threads and expire idle tasks without escalating;
+messages are kept. `post` is for delegated runs and routines: the sender is the agent whose
 folder the run is in. Its message wakes the recipient like any other, and
 opens a session for it when it has none live.
 """
@@ -59,10 +62,14 @@ NO_ROOT = Path("/nonexistent/retinue-no-repo-root")
 # import this module.
 MAILBOX_FILE = product.state_dir() / "mailbox.sqlite3"
 
-KINDS = ("question", "answer", "blocker", "escalation", "task-request")
-HEADLESS_KINDS = ("answer", "blocker", "escalation")
+KINDS = ("question", "answer", "blocker", "escalation", "report", "task-request")
+HEADLESS_KINDS = ("answer", "blocker", "escalation", "report")
 TO_ORCHESTRATOR_KINDS = ("blocker", "escalation")
 OPEN_KINDS = ("question", "blocker")
+# A report expects no reply: stored and counted unread, never a wake or an open.
+REPORT_KIND = "report"
+# A task idle (no message, no transition) this long is cancelled as expired.
+EXPIRED_REASON = "expired"
 # A task-request's lifecycle states. requested → accepted/rejected →
 # in_progress → done, or requested/accepted/in_progress → cancelled.
 TASK_KIND = "task-request"
@@ -116,6 +123,10 @@ DEFAULT_LIMITS = {
     "hours": 24,
     "rate_per_hour": 10,
     "tokens": 200_000,
+    # A thread with nothing outstanding closes after this many quiet hours.
+    "settled_hours": 6,
+    # A task with no message and no transition for this long expires.
+    "task_idle_days": 14,
 }
 
 # Same shape as spawn.APPROVAL_LINE and gate/record_approval.py APPROVE_LINE.
@@ -294,10 +305,11 @@ class Actors:
         if sender == self.orchestrator:
             return None
         if recipient == self.orchestrator:
-            if kind in TO_ORCHESTRATOR_KINDS or kind == "answer":
+            if kind in TO_ORCHESTRATOR_KINDS or kind in ("answer", REPORT_KIND):
                 return None
             return (
-                "only a blocker, an escalation or an answer may go to the orchestrator."
+                "only a blocker, an escalation, a report or an answer may go to "
+                "the orchestrator."
             )
         if self.org_of(sender) != self.org_of(recipient):
             return (
@@ -359,6 +371,7 @@ CREATE TABLE IF NOT EXISTS tasks (
     updated_at REAL NOT NULL,
     deadline REAL,
     message INTEGER,
+    reason TEXT,
     FOREIGN KEY (thread) REFERENCES threads(id)
 );
 """
@@ -398,6 +411,10 @@ def migrate(db: sqlite3.Connection) -> None:
             " AND m.recipient=tasks.owner AND m.kind='task-request'"
             " AND m.text=tasks.text)"
         )
+    columns = {row[1] for row in db.execute("PRAGMA table_info(tasks)")}
+    if columns and "reason" not in columns:
+        # Why a task closed without its owner: `expired` (mailbox-lifecycle).
+        db.execute("ALTER TABLE tasks ADD COLUMN reason TEXT")
     columns = {row[1] for row in db.execute("PRAGMA table_info(deliveries)")}
     if columns and "note" not in columns:
         db.execute("ALTER TABLE deliveries ADD COLUMN note TEXT")
@@ -597,16 +614,40 @@ class Store:
             return f"{sender} posted {recent} messages in it within an hour"
         return None
 
-    def _close(self, thread, reason: str) -> int:
-        """Close a thread and post the one escalation about it. Returns its id."""
+    def _outstanding(self, thread_id: int) -> list:
+        """Ids of the thread's unresolved questions and blockers.
+
+        An escalation is never outstanding: `resolve` takes only a question or
+        a blocker, and an escalation already reached the operator when posted.
+        """
+        placeholders = ",".join("?" for _ in OPEN_KINDS)
+        rows = self.db.execute(
+            f"SELECT id FROM messages WHERE thread=? AND resolved_at IS NULL"
+            f" AND kind IN ({placeholders}) ORDER BY id",
+            (thread_id, *OPEN_KINDS),
+        ).fetchall()
+        return [int(r["id"]) for r in rows]
+
+    def _close(self, thread, reason: str, escalate: bool = True) -> int | None:
+        """Close a thread. Returns the escalation's message id, or None.
+
+        The one escalation about the closing is posted only when something is
+        still outstanding in the thread (a finished thread closes silently)
+        and `escalate` is set (the operator's own close and sweep do not).
+        """
         now = self.clock()
         self.db.execute(
             "UPDATE threads SET closed_at=?, closed_reason=? WHERE id=?",
             (now, reason, thread["id"]),
         )
+        outstanding = self._outstanding(thread["id"])
+        if not escalate or not outstanding:
+            return None
         people = ", ".join(self._participants(thread["id"]))
+        unresolved = ", ".join(f"m-{m}" for m in outstanding)
         text = (
             f"Thread t-{thread['id']} was closed because {reason}. "
+            f"Unresolved: {unresolved}. "
             f"Participants: {people}. Read it with `mailbox.py show {thread['id']}`."
         )
         escalation_thread = self._new_thread(None, about=thread["id"])
@@ -627,6 +668,134 @@ class Store:
             "escalation", escalation_thread, ENGINE_SENDER, f"t-{thread['id']}-closed"
         )
         return int(cur.lastrowid)
+
+    # ---- closing and expiry (mailbox-lifecycle) ----
+
+    def _last_activity(self, thread) -> float:
+        row = self.db.execute(
+            "SELECT max(posted_at) FROM messages WHERE thread=?", (thread["id"],)
+        ).fetchone()
+        return float(row[0] or thread["created_at"] or 0)
+
+    def _closing_reason(self, thread, now: float) -> str | None:
+        """Why an open thread should close now, or None.
+
+        Past its deadline, or settled: nothing outstanding and quiet for
+        `settled_hours`. Message and wake limits close at the next post, as
+        before; a full thread nobody writes in is only quiet.
+        """
+        limits = self.actors.limits_for(thread["org"])
+        if now > thread["deadline"]:
+            stored = json.loads(thread["limits"])
+            return f"its deadline ({stored.get('hours', limits['hours'])} h) passed"
+        if self._outstanding(thread["id"]):
+            return None
+        # A live task keeps its thread open until the deadline: its owner
+        # answers there, and task expiry (not settling) ends an idle one.
+        live_task = self.db.execute(
+            "SELECT 1 FROM tasks WHERE thread=? AND state NOT IN ("
+            + ",".join("?" for _ in TERMINAL_TASK_STATES)
+            + ")",
+            (thread["id"], *TERMINAL_TASK_STATES),
+        ).fetchone()
+        if live_task:
+            return None
+        if now - self._last_activity(thread) > limits["settled_hours"] * 3600:
+            return "settled"
+        return None
+
+    def _settle_locked(self, escalate: bool, dry_run: bool = False) -> list:
+        """Close every open thread that should be. Inside a transaction.
+
+        `escalate` is the tick's: a thread closing with something outstanding
+        tells the orchestrator once. The operator's sweep passes False and
+        reports the same threads itself.
+        """
+        now = self.clock()
+        closed = []
+        for thread in self.db.execute(
+            "SELECT * FROM threads WHERE closed_at IS NULL ORDER BY id"
+        ).fetchall():
+            reason = self._closing_reason(thread, now)
+            if reason is None:
+                continue
+            closed.append(
+                {
+                    "thread": int(thread["id"]),
+                    "reason": reason,
+                    "unresolved": self._outstanding(thread["id"]),
+                }
+            )
+            if not dry_run:
+                self._close(thread, reason, escalate=escalate)
+        return closed
+
+    def _expire_locked(self, dry_run: bool = False) -> list:
+        """Cancel tasks idle for `task_idle_days`; a message resets the clock."""
+        now = self.clock()
+        placeholders = ",".join("?" for _ in TERMINAL_TASK_STATES)
+        expired = []
+        for task in self.db.execute(
+            f"SELECT * FROM tasks WHERE state NOT IN ({placeholders}) ORDER BY id",
+            TERMINAL_TASK_STATES,
+        ).fetchall():
+            thread = self._thread(task["thread"])
+            days = self.actors.limits_for(thread["org"])["task_idle_days"]
+            idle_since = max(float(task["updated_at"]), self._last_activity(thread))
+            if now - idle_since <= days * 86400:
+                continue
+            expired.append(
+                {
+                    "task": int(task["id"]),
+                    "owner": task["owner"],
+                    "state": task["state"],
+                    "idle_days": int((now - idle_since) // 86400),
+                }
+            )
+            if not dry_run:
+                self._set_state(int(task["id"]), "cancelled", EXPIRED_REASON)
+        return expired
+
+    def sweep(self, dry_run: bool = False) -> dict:
+        """The operator's sweep: close what should be closed, expire what is idle.
+
+        Nothing is escalated: the returned report is the operator's, and names
+        the threads closed with something still unresolved. Messages are kept.
+        """
+        self._tx()
+        try:
+            result = {
+                "dry_run": dry_run,
+                "threads": self._settle_locked(escalate=False, dry_run=dry_run),
+                "tasks": self._expire_locked(dry_run=dry_run),
+            }
+            self._commit()
+            return result
+        except Exception:
+            self.db.execute("ROLLBACK")
+            raise
+
+    def close_thread(self, thread_id: int, reason: str) -> dict:
+        """The operator closes one thread by hand; no escalation."""
+        reason = (reason or "").strip()
+        if not reason:
+            raise MailboxError("give a reason for closing the thread.")
+        self._tx()
+        try:
+            thread = self._thread(int(thread_id))
+            if thread["closed_at"]:
+                result = {
+                    "thread": int(thread_id),
+                    "already": thread["closed_reason"],
+                }
+            else:
+                self._close(thread, f"closed by the operator: {reason}", escalate=False)
+                result = {"thread": int(thread_id), "closed": True}
+            self._commit()
+            return result
+        except Exception:
+            self.db.execute("ROLLBACK")
+            raise
 
     # ---- post ----
 
@@ -769,10 +938,13 @@ class Store:
             task_id = self._create_task(
                 thread["id"], sender, recipient, text, request, message_id
             )
+        else:
+            self._owner_started(thread["id"], sender)
         return {
             "message": message_id,
             "thread": thread["id"],
             **({"task": task_id} if kind == TASK_KIND else {}),
+            **({"report": True} if kind == REPORT_KIND else {}),
             "held": not live,
         }
 
@@ -823,11 +995,27 @@ class Store:
         )
         return int(cur.lastrowid)
 
-    def _set_state(self, task_id: int, state: str) -> None:
+    def _set_state(self, task_id: int, state: str, reason: str | None = None) -> None:
         now = self.clock()
         self.db.execute(
-            "UPDATE tasks SET state=?, updated_at=? WHERE id=?", (state, now, task_id)
+            "UPDATE tasks SET state=?, updated_at=?, reason=coalesce(?, reason)"
+            " WHERE id=?",
+            (state, now, reason, task_id),
         )
+
+    def _owner_started(self, thread_id: int, sender: str) -> None:
+        """The owner writing on a `requested` task's thread has started it.
+
+        Owners answer in mail and never call accept (engine issue 2026-12-02).
+        A rejection is the explicit `reject` call, not a post, so it still
+        moves the task to `rejected`. Nothing is authorised by the move.
+        """
+        rows = self.db.execute(
+            "SELECT id FROM tasks WHERE thread=? AND owner=? AND state='requested'",
+            (thread_id, sender),
+        ).fetchall()
+        for row in rows:
+            self._set_state(int(row["id"]), "in_progress")
 
     def task(self, request: dict) -> dict:
         """Task lifecycle: accept, reject, progress, done, cancel.
@@ -869,7 +1057,8 @@ class Store:
             # nothing; repeating the closing action is a replay, not an error.
             if CLOSING_ACTION[state] == action:
                 return {"task": task_id, "state": state, "thread": row["thread"]}
-            raise MailboxError(f"{label} is {state}; it does not change again.")
+            why = f" ({row['reason']})" if row["reason"] else ""
+            raise MailboxError(f"{label} is {state}{why}; it does not change again.")
         if state not in TASK_FROM[action]:
             wanted = " or ".join(TASK_FROM[action]).replace(
                 "in_progress", "in progress"
@@ -1059,6 +1248,10 @@ class Store:
 
     def _pending_locked(self, request: dict) -> dict:
         self.report_live(request.get("live") or [])
+        # The tick closes what should be closed (deadline, settled) and
+        # expires idle tasks, before anything is shown or woken.
+        self._settle_locked(escalate=True)
+        self._expire_locked()
         # A busy session is not woken yet: a prompt queued now would run after
         # the turn even if the turn reads the message first (the await and
         # inbox tools). The wake waits for an idle tick and a still unread
@@ -1097,7 +1290,7 @@ class Store:
             if target != session["id"] or session["id"] in busy:
                 continue
             for row in self._visible_rows(session["agent"], True, None):
-                if row["id"] in woken_messages:
+                if row["id"] in woken_messages or row["kind"] == REPORT_KIND:
                     continue
                 if row["posted_at"] < session["mode_at"]:
                     continue
@@ -1141,7 +1334,7 @@ class Store:
         rows = self.db.execute(
             "SELECT m.* FROM messages m JOIN threads t ON t.id=m.thread"
             " WHERE m.read_at IS NULL AND t.closed_at IS NULL AND t.deadline>=?"
-            " AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.message=m.id"
+            " AND m.kind<>'report' AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.message=m.id"
             " AND d.kind IN ('wake','open','open-refused')) ORDER BY m.id",
             (now,),
         ).fetchall()
@@ -1527,9 +1720,16 @@ class Store:
     def stale(self) -> dict:
         """For the doctor: open threads past their deadline, old undelivered mail."""
         now = self.clock()
-        overdue = self.db.execute(
-            "SELECT id FROM threads WHERE closed_at IS NULL AND deadline<?", (now,)
-        ).fetchall()
+        # Only a thread with something outstanding: a finished one closes by
+        # itself on the next tick, and is not the doctor's to report.
+        overdue = [
+            r
+            for r in self.db.execute(
+                "SELECT id FROM threads WHERE closed_at IS NULL AND deadline<?",
+                (now,),
+            ).fetchall()
+            if self._outstanding(r["id"])
+        ]
         undelivered = self.db.execute(
             "SELECT id FROM messages WHERE delivered_at IS NULL AND posted_at<?",
             (now - 86400,),
@@ -1778,6 +1978,11 @@ def main(argv: list | None = None) -> int:
     p_threads.add_argument("--open", action="store_true")
     p_show = sub.add_parser("show")
     p_show.add_argument("thread", type=int)
+    p_close = sub.add_parser("close")
+    p_close.add_argument("thread", type=int)
+    p_close.add_argument("--reason", required=True)
+    p_sweep = sub.add_parser("sweep")
+    p_sweep.add_argument("--dry-run", action="store_true")
     p_task = sub.add_parser("task")
     p_task.add_argument(
         "action", choices=("accept", "reject", "progress", "done", "cancel")
@@ -1813,6 +2018,28 @@ def main(argv: list | None = None) -> int:
             result = handle(store, {"op": "post", **request})
             print(json.dumps(result))
             return 1 if "error" in result else 0
+        if args.command in ("close", "sweep"):
+            # The operator's commands: a delegated run or routine is refused
+            # here, a session by the gate (the orchestrator's folder only).
+            loaded = instance.load(instance.resolve_pointer(instance.POINTER))
+            delegated_env = loaded.service("gate")["delegated_env"]
+            if os.environ.get(delegated_env) or os.environ.get(AGENT_ENV):
+                print(
+                    json.dumps(
+                        {"error": f"`{args.command}` is the operator's, not a run's."}
+                    )
+                )
+                return 1
+            try:
+                if args.command == "close":
+                    result = store.close_thread(args.thread, args.reason)
+                else:
+                    result = store.sweep(dry_run=args.dry_run)
+            except MailboxError as exc:
+                print(json.dumps({"error": str(exc)}))
+                return 1
+            print(json.dumps(result, indent=1))
+            return 0
         if args.command == "threads":
             print(json.dumps(store.threads(args.open), indent=1))
             return 0

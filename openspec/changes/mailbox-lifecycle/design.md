@@ -27,7 +27,7 @@ blocked by the gate, so the sweep must be an engine command.
   two new keys, or provider routing.
 - No change to who can create a task or what a task authorises.
 - Not fixing the planner's wrong "MCP unavailable" blocker (t-66 m-256); that
-  is agent guidance in the nidatech org, not the mailbox.
+  is agent guidance in an org, not the mailbox.
 
 ## Decisions
 
@@ -37,8 +37,10 @@ blocked by the gate, so the sweep must be an engine command.
    systemd timer. Rejected: the server already has a tick, and a second
    scheduler is one more thing to break.
 2. **`_close` takes `escalate: bool`, set by "something unresolved".**
-   "Unresolved" = a `question`, `blocker` or `escalation` with no
-   `resolved_at`. Alternative: never escalate on a limit. Rejected: a thread
+   "Unresolved" = a `question` or `blocker` with no
+   `resolved_at`. An `escalation` is never outstanding: nobody can resolve
+   one (`resolve` accepts only question and blocker) and it already reached
+   the orchestrator and the operator when it was posted. Alternative: never escalate on a limit. Rejected: a thread
    that ran out of budget with an open blocker is exactly what the
    orchestrator must hear about.
 3. **`report` is a kind, not a flag on `answer`.** A flag on `answer` keeps

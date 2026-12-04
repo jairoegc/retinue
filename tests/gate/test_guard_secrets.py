@@ -270,6 +270,18 @@ def test_mailbox_views_only_from_the_orchestrator(run_hook, home, instance_dir):
     assert "operator's view" in reason(denied)
 
 
+def test_mailbox_close_and_sweep_only_from_the_orchestrator(run_hook, home, instance_dir):
+    for tail in ("sweep --dry-run", "close 3 --reason 'stale'"):
+        command = f"python3 {MAILBOX_SCRIPT} {tail}"
+        ok = run_hook(
+            HOOK, shell(command, str(instance_dir)), project_dir=str(instance_dir)
+        )
+        assert decision(ok) == "allow", tail
+        planner = str(home / "repo/acme/planning")
+        denied = run_hook(HOOK, shell(command, planner))
+        assert decision(denied) == "deny", tail
+
+
 def test_reading_the_mailbox_source_is_allowed(run_hook):
     name = MAILBOX_SCRIPT.name
     for command in (

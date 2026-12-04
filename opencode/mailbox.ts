@@ -283,11 +283,17 @@ export function messageResult(r: any): string {
     return `Already requested as ${taskLabel(r.task)} in thread t-${r.thread}; not stored again.`
   if (r.duplicate)
     return `Already sent as m-${r.message} in thread t-${r.thread}; not stored again.`
-  if (r.refused) return `Refused: ${r.reason} The orchestrator was told (escalation m-${r.escalation}).`
+  if (r.refused) {
+    const told = r.escalation
+      ? ` The orchestrator was told (escalation m-${r.escalation}).`
+      : " Nothing was left unresolved, so nobody was escalated to; start a new thread to continue."
+    return `Refused: ${r.reason}${told}`
+  }
   const where = r.held
     ? "The recipient has no live session; one is opened for it with this message."
     : "Delivered to the recipient's inbox."
   const task = r.task ? ` ${taskLabel(r.task)} created (state: requested).` : ""
+  if (r.report) return `Sent report m-${r.message} in thread t-${r.thread}. It wakes nobody; the recipient sees it in the unread count.`
   return `Sent m-${r.message} in thread t-${r.thread}. ${where}${task} Wait for a reply with ${AWAIT_TOOL} if you need it now.`
 }
 
@@ -323,7 +329,11 @@ export const MESSAGE_INPUT = {
       type: "string",
       description: "An agent: <repo>@<org>, <repo> in your org, or <org>/<repo>. Omit for an answer: it goes to whoever asked.",
     },
-    kind: { type: "string", enum: ["question", "answer", "blocker", "escalation", "task-request"] },
+    kind: {
+      type: "string",
+      enum: ["question", "answer", "blocker", "escalation", "report", "task-request"],
+      description: "A report expects no reply: it needs no open question, starts no turn and spends no wake.",
+    },
     text: { type: "string", description: "At most 4,000 characters; reference larger material by path." },
     thread: { type: "number", description: "Thread id (t-N) to continue; omit to start one." },
     answers: { type: "number", description: "For an answer: the message id (m-N) it answers." },
@@ -447,7 +457,7 @@ export async function registerMailbox(
     editor.add({
       name: MESSAGE_TOOL,
       description:
-        "Send a question, answer, blocker or escalation to another roster agent in your org (blockers and escalations may go to the orchestrator). Stored before delivery; it carries no authority and no approval. Never send a bare acknowledgment: it wakes the other agent for nothing, and an answer needs no reply.",
+        "Send a question, answer, blocker, escalation or report to another roster agent in your org (blockers, escalations and reports may go to the orchestrator). Use a report for status or a finished piece of work that needs no reply: it wakes nobody. Stored before delivery; it carries no authority and no approval. Never send a bare acknowledgment: it wakes the other agent for nothing, and an answer needs no reply.",
       input: MESSAGE_INPUT,
       options: { codemode: false },
       async execute(input: any, context: unknown) {

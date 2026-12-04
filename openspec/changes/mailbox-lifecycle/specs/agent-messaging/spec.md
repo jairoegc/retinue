@@ -14,7 +14,7 @@ A `report` SHALL be a message that expects no reply. It SHALL be stored, shown i
 - **THEN** no session is opened, and the message waits unread in the inbox
 
 ### Requirement: A settled thread closes by itself, silently
-A thread SHALL be settled when it holds no unresolved `question`, `blocker` or `escalation` and its last message is older than six hours. A settled thread SHALL be closed with the reason `settled`, with no escalation. Further posts in a closed thread SHALL be refused with the reason, as for any closed thread. The instance MAY change the quiet period under its `mailbox` key as `settled_hours`; an org override there MAY only lower it.
+A thread SHALL be settled when it holds no unresolved `question` or `blocker` (an `escalation` reaches the orchestrator on its own and is never outstanding) and its last message is older than six hours. A settled thread SHALL be closed with the reason `settled`, with no escalation. Further posts in a closed thread SHALL be refused with the reason, as for any closed thread. The instance MAY change the quiet period under its `mailbox` key as `settled_hours`; an org override there MAY only lower it.
 
 #### Scenario: Work ends with a report
 - **WHEN** a thread's last message is a `report` and six hours pass with nothing unresolved
@@ -64,8 +64,8 @@ times posted, delivered, read and resolved, each recorded separately.
 
 ### Requirement: An exhausted thread closes and escalates
 When any limit is reached the thread SHALL close: further posts in it SHALL
-be refused with the reason. When it closes holding an unresolved `question`,
-`blocker` or `escalation`, the engine SHALL post one `escalation` to the
+be refused with the reason. When it closes holding an unresolved `question`
+or `blocker`, the engine SHALL post one `escalation` to the
 orchestrator naming the thread, its participants, the limit reached and the
 unresolved messages. When nothing is unresolved, the thread SHALL close
 silently with the limit as its reason.

@@ -207,13 +207,13 @@ def writes_grants_record(event: dict, found) -> bool:
 # bin/mailbox.py takes its sender from the run, and `api` trusts the folder
 # the plugin reports. From a shell, only two uses are safe: a delegated run's
 # `post` (the run's own env names the agent) and the orchestrator's
-# read-only `threads` / `show`. Anything else, or a line the guard can't read
+# `threads` / `show` and the operator's `close` / `sweep`. Anything else, or a line the guard can't read
 # as one plain call, is refused.
 
 MAILBOX_NAME = re.compile(r"\bmailbox\.py\b")
 INTERPRETERS = {"python3", "python"}
 MAILBOX_USE = (
-    " Run it alone as `python3 bin/mailbox.py post|threads|show ...`, with no"
+    " Run it alone as `python3 bin/mailbox.py post|threads|show|close|sweep ...`, with no"
     " pipes, redirects, substitutions or variables."
 )
 
@@ -271,7 +271,7 @@ def mailbox_refusal(event: dict, gate: str, found) -> str | None:
             f"{gate}: blocked, `mailbox.py post` is for delegated runs. A session"
             f" posts with the {found.tool('message')} tool."
         )
-    if sub in ("threads", "show"):
+    if sub in ("threads", "show", "close", "sweep"):
         project_dir = Path(os.environ.get("CLAUDE_PROJECT_DIR") or cwd)
         if found.agent_for_dir(project_dir) == found.orchestrator:
             return None
