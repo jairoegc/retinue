@@ -14,7 +14,7 @@ A `report` SHALL be a message that expects no reply. It SHALL be stored, shown i
 - **THEN** no session is opened, and the message waits unread in the inbox
 
 ### Requirement: A settled thread closes by itself, silently
-A thread SHALL be settled when it holds no unresolved `question` or `blocker` (an `escalation` reaches the orchestrator on its own and is never outstanding) and its last message is older than six hours. A settled thread SHALL be closed with the reason `settled`, with no escalation. Further posts in a closed thread SHALL be refused with the reason, as for any closed thread. The instance MAY change the quiet period under its `mailbox` key as `settled_hours`; an org override there MAY only lower it.
+A thread SHALL be settled when it holds no unresolved `question` or `blocker` and its last message is older than six hours (`settled_hours`; an org may only lower it). A settled thread SHALL be closed with the reason `settled`, with no escalation. An `escalation` is never unresolved.
 
 #### Scenario: Work ends with a report
 - **WHEN** a thread's last message is a `report` and six hours pass with nothing unresolved
