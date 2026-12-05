@@ -2531,3 +2531,35 @@ def test_hooks_on_the_engines_old_gate_copy_are_amber(world):
     ]
     assert [r.status for r in planner] == ["amber"]
     assert "migrate_gate_hooks.py apply" in planner[0].fix
+
+
+# --[ web search ]--------------------------------------------------------------
+
+
+def _search_ctx(provider, tools, harness="opencode"):
+    from types import SimpleNamespace
+
+    loaded = SimpleNamespace(
+        opencode_websearch=lambda: provider,
+        roster={"agents": {"a@x": {"harness": harness, "allowed_tools": tools}}},
+    )
+    return SimpleNamespace(loaded=loaded)
+
+
+def test_websearch_listed_but_off_is_amber_and_names_the_agent():
+    from doctor_checks import opencode as oc_checks
+
+    lines = oc_checks._websearch_lines(_search_ctx(None, ["Read", "WebSearch"]))
+    assert [r.status for r in lines] == ["amber"]
+    assert "a@x" in lines[0].evidence and "opencode.websearch" in lines[0].fix
+
+
+@pytest.mark.parametrize(
+    "provider, tools, harness",
+    [("exa", ["WebSearch"], "opencode"), (None, ["Read"], "opencode"),
+     (None, ["WebSearch"], "claude")],
+)  # fmt: skip
+def test_websearch_is_quiet_when_on_unlisted_or_not_opencode(provider, tools, harness):
+    from doctor_checks import opencode as oc_checks
+
+    assert oc_checks._websearch_lines(_search_ctx(provider, tools, harness)) == []

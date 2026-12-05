@@ -298,6 +298,7 @@ def prepare_account(
     plugin_dir: Path | None,
     provider_block: dict,
     shared_config: Iterable[str] = (),
+    websearch: str | None = None,
 ) -> Path:
     """Create the account's XDG dirs and opencode config.
 
@@ -310,6 +311,8 @@ def prepare_account(
         plugin_dir: gate plugin to list in the config; None omits it.
         provider_block: the config's `provider` mapping.
         shared_config: ~/.config folders to link in (see link_shared_config).
+        websearch: the web search provider runs may use; None turns OpenCode's
+            web search off (see write_run_config).
 
     Returns:
         Path of the written `opencode.json`.
@@ -324,6 +327,7 @@ def prepare_account(
     }
     if plugin_dir is not None:
         config["plugins"] = plugin_list(plugin_dir)
+    config["websearch"] = {"provider": websearch} if websearch else False
     config_file = account / "config" / "opencode.json"
     config_file.write_text(json.dumps(config, indent=2))
     return config_file
@@ -468,6 +472,11 @@ def write_run_config(
             config and listed under `instructions`; None lists none.
     """
     config = _read_config(base_config)
+    # OpenCode's own web search needs a provider; with none chosen it raises a
+    # "Choose a web search provider" form, which a headless run cancels and
+    # ends on. Off unless the account config names a provider: the queries
+    # would otherwise reach a third-party search service unasked.
+    config.setdefault("websearch", False)
     agent: dict = {"mode": "primary", "permissions": rules}
     if step_limit is not None:
         agent["steps"] = step_limit

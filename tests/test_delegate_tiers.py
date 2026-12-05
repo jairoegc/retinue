@@ -565,3 +565,42 @@ def test_a_subscription_run_carries_the_inherited_task_too(world, monkeypatch):
     (call,) = world["opencode"]
     spec = call["spec"]
     assert spec.env_set[delegate.TASK_ENV] == "task-7"
+
+
+# --[ failure detail ]-----------------------------------------------------------
+
+
+def test_the_log_line_carries_the_trimmed_error_detail(world, caplog):
+    world["results"] = [
+        result(**FAILED | {"subtype": "error", "error_detail": "status 429 " + "x" * 600}),
+        result(),
+    ]
+    with caplog.at_level("INFO", logger="delegate"):
+        delegate.delegate("narrow@acme", "hi")
+    line = next(r.getMessage() for r in caplog.records if "error class" in r.getMessage())
+    assert "detail: status 429" in line
+    assert len(line) < 500
+
+
+def test_the_exhausted_error_names_why_each_provider_failed(world):
+    world["results"] = [
+        result(**FAILED | {"subtype": "error", "error_detail": "status 503 Overloaded"}),
+        result(**FAILED | {"subtype": "error", "error_detail": "status 429 slow down"}),
+        result(**FAILED | {"subtype": "error", "error_detail": "status 500 oops"}),
+    ]
+    with pytest.raises(delegate.DelegationError, match="every provider") as info:
+        delegate.delegate("narrow@acme", "hi")
+    assert "status 503 Overloaded" in str(info.value)
+
+
+def test_failure_summary_trims_and_masks_secrets():
+    text = "boom sk-abcdefghijklmnop api_key=hunter2 Bearer abcdefghijkl " + "y" * 500
+    out = delegate.failure_summary(text)
+    assert "sk-abcdefghijklmnop" not in out
+    assert "hunter2" not in out
+    assert "abcdefghijkl" not in out
+    assert len(out) <= delegate.DETAIL_CHARS + 3
+
+
+def test_failure_summary_of_nothing_is_empty():
+    assert delegate.failure_summary("") == ""

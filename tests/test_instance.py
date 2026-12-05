@@ -734,3 +734,23 @@ def test_local_mcp_defaults_to_none_and_reads_the_operators_list(copy):
 def test_malformed_local_mcp_is_refused(copy, bad):
     with pytest.raises(instance.InstanceError, match="local_mcp"):
         local_instance(copy, bad)
+
+
+# --[ the web search provider ]-------------------------------------------------
+
+
+def test_web_search_is_off_by_default(copy):
+    set_opencode(copy, None)
+    assert instance.load(copy).opencode_websearch() is None
+
+
+def test_a_named_web_search_provider_is_read(copy):
+    set_opencode(copy, {"websearch": "exa"})
+    assert instance.load(copy).opencode_websearch() == "exa"
+
+
+@pytest.mark.parametrize("value", ["", 3, ["exa"]])
+def test_a_bad_web_search_provider_is_refused(copy, value):
+    set_opencode(copy, {"websearch": value})
+    with pytest.raises(instance.InstanceError, match="websearch"):
+        instance.load(copy)
