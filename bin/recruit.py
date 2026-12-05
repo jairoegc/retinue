@@ -185,8 +185,31 @@ def add_to_roster(
         "home": home_path(repo),
         "org": org,
         "delegable": True,
+        **operator_keys(roster, repo, org, manifest),
     }
     return agent_id
+
+
+def operator_keys(
+    roster: dict, repo: Path, org: str, manifest: "agent_manifest.Manifest"
+) -> dict:
+    """The keys of a new manifest agent that are the roster's, not the repo's.
+
+    A manifest cannot grant itself scope, so these come from the instance:
+    what the repo says it owns becomes its write folders, it reads nothing
+    extra, and it runs on the subscription with its org's provider order.
+    The operator edits them freely; recruiting again never touches them.
+    """
+    home = home_path(repo)
+    keys: dict = {
+        "reads": [],
+        "writes": [f"{home}/{item}" for item in manifest.owns],
+        "provider": "subscription",
+    }
+    listed = roster.get("org_providers", {}).get(org)
+    if listed:
+        keys["providers"] = list(listed)
+    return keys
 
 
 # --[ 3. gate hooks ]---------------------------------------------------------
@@ -304,16 +327,58 @@ def recruit(repo: Path, description: str, answer: str | None, base: str | None):
     oc_org_config.ensure_mirror(INSTANCE.repo_root() / org)
 
     instance_data = json.loads(instance_path.read_text())
-    if answer:
+    if answer and manifest is not None:
+        # Onboarding is what a dev task runs first in an org's repos; an
+        # agent repo has no dev tasks, so the answer would only mark the whole
+        # org as asked.
+        logger.warning(
+            "%s: --onboarding ignored: it applies to developer recruits, not to "
+            "agent repos with an agent.json",
+            agent_id,
+        )
+    elif answer:
         record_onboarding(instance_data, org, answer, base)
         instance_path.write_text(
             json.dumps(instance_data, indent=2, ensure_ascii=False) + "\n"
         )
-    # The gate knows the new agent only through its policy.
+    # The gate knows the new agent only through its policy; a stale one makes
+    # every later shell call fail closed, so a failed refresh is an error.
     import gate_policy
 
-    gate_policy.refresh(INSTANCE_HOME)
+    if not gate_policy.refresh(INSTANCE_HOME):
+        raise RecruitError(
+            f"{agent_id} is recruited but the gate policy is stale; run "
+            f"`{gate_policy.REGENERATE}` in your own terminal."
+        )
+    if manifest is not None:
+        finish_manifest_agent(agent_id)
     return agent_id, org, onboarding_status(instance_data, org)
+
+
+def finish_manifest_agent(agent_id: str) -> None:
+    """Link the agent's skills and say what its cast card still lacks."""
+    done = subprocess.run(
+        [sys.executable, str(Path(__file__).with_name("link_skills.py")),
+         "--agent", agent_id],
+        capture_output=True,
+        text=True,
+        check=False,
+    )  # fmt: skip
+    if done.returncode != 0:
+        logger.warning("skills not linked for %s: %s", agent_id, done.stderr.strip())
+    import cast
+    import instance
+
+    try:
+        loaded = instance.load(INSTANCE_HOME)
+        cast.card_for(loaded, agent_id)
+    except Exception as exc:  # noqa: BLE001 - advice only, never blocks a recruit
+        logger.warning(
+            "%s has no cast card (%s); add one to the cast or a `persona` to "
+            "its agent.json",
+            agent_id,
+            exc,
+        )
 
 
 def main(argv: list) -> int:
