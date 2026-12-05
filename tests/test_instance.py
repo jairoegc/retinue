@@ -29,13 +29,15 @@ def test_example_instance_loads():
     assert loaded.roster["agents"]
 
 
-def test_shared_config_defaults_to_none_and_refuses_paths():
+def test_shared_config_defaults_to_none_and_refuses_paths(monkeypatch):
     loaded = instance.load(EXAMPLE)
     assert loaded.shared_config() == ()
-    loaded.data = {**loaded.data, "shared_config": ["twg", "gh"]}
+    # `load` may hand back an instance other modules hold: never leave a bad
+    # value on it (monkeypatch restores `data` after the test).
+    monkeypatch.setattr(loaded, "data", {**loaded.data, "shared_config": ["twg", "gh"]})
     assert loaded.shared_config() == ("twg", "gh")
     for bad in (["../x"], ["opencode"], [""], "twg"):
-        loaded.data = {**loaded.data, "shared_config": bad}
+        monkeypatch.setattr(loaded, "data", {**loaded.data, "shared_config": bad})
         with pytest.raises(instance.InstanceError, match="shared_config"):
             loaded.shared_config()
 

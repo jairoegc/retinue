@@ -311,8 +311,9 @@ def prepare_account(
         plugin_dir: gate plugin to list in the config; None omits it.
         provider_block: the config's `provider` mapping.
         shared_config: ~/.config folders to link in (see link_shared_config).
-        websearch: the web search provider runs may use; None turns OpenCode's
-            web search off (see write_run_config).
+        websearch: the web search provider to write into the config; None
+            writes none (a headless run then gets it turned off, see
+            write_run_config).
 
     Returns:
         Path of the written `opencode.json`.
@@ -327,7 +328,11 @@ def prepare_account(
     }
     if plugin_dir is not None:
         config["plugins"] = plugin_list(plugin_dir)
-    config["websearch"] = {"provider": websearch} if websearch else False
+    if websearch:
+        # Only an opt-in lives in the account: the server's own sessions can
+        # answer OpenCode's provider form, headless runs cannot (see
+        # write_run_config, which turns it off for them).
+        config["websearch"] = {"provider": websearch}
     config_file = account / "config" / "opencode.json"
     config_file.write_text(json.dumps(config, indent=2))
     return config_file
