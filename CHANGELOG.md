@@ -6,6 +6,14 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased] — toward 1.0.0
 
+### Added
+
+- **Mailbox lifecycle** (`mailbox-lifecycle`): a `report` message kind that
+  wakes nobody; threads close silently when settled or past deadline with
+  nothing outstanding (escalating only if a question or blocker is); idle
+  tasks expire after 14 days; an owner's post starts a `requested` task;
+  operator-only `sweep` and `close` commands. Gate 0.3.0.
+
 ### Changed — BREAKING
 
 - **The engine ships no `admin` role** (dissolve-packs 1.10). The admin

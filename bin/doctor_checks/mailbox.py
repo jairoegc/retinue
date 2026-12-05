@@ -47,8 +47,8 @@ def check_mailbox(ctx: Context) -> list:
     if stale["overdue_threads"]:
         ids = ", ".join(f"t-{t}" for t in stale["overdue_threads"])
         results.append(Result(
-            "mailbox", AMBER, f"open past their deadline: {ids}",
-            fix="python3 bin/mailbox.py show <id>, then answer or let it close",
+            "mailbox", AMBER, f"open past their deadline with a question or blocker unresolved: {ids}",
+            fix="python3 bin/mailbox.py show <id>, then answer, resolve or `close <id> --reason ...`",
         ))  # fmt: skip
     if stale["undelivered"]:
         ids = ", ".join(f"m-{m}" for m in stale["undelivered"])
