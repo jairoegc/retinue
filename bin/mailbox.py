@@ -635,22 +635,43 @@ class Store:
         still outstanding in the thread (a finished thread closes silently)
         and `escalate` is set (the operator's own close and sweep do not).
         """
-        now = self.clock()
-        self.db.execute(
-            "UPDATE threads SET closed_at=?, closed_reason=? WHERE id=?",
-            (now, reason, thread["id"]),
-        )
-        outstanding = self._outstanding(thread["id"])
+        outstanding = self._mark_closed(thread, reason)
         if not escalate or not outstanding:
             return None
-        people = ", ".join(self._participants(thread["id"]))
-        unresolved = ", ".join(f"m-{m}" for m in outstanding)
-        text = (
-            f"Thread t-{thread['id']} was closed because {reason}. "
-            f"Unresolved: {unresolved}. "
-            f"Participants: {people}. Read it with `mailbox.py show {thread['id']}`."
+        return self._escalate_closed([(thread, reason, outstanding)])
+
+    def _mark_closed(self, thread, reason: str) -> list:
+        """Close a thread and return its outstanding message ids."""
+        self.db.execute(
+            "UPDATE threads SET closed_at=?, closed_reason=? WHERE id=?",
+            (self.clock(), reason, thread["id"]),
         )
-        escalation_thread = self._new_thread(None, about=thread["id"])
+        return self._outstanding(thread["id"])
+
+    def _escalate_closed(self, closed: list) -> int:
+        """One escalation, and one notification, for threads closed together
+        with something outstanding (front-end-delivery D3). `closed` holds
+        (thread, reason, outstanding) tuples."""
+        lines = []
+        for thread, reason, outstanding in closed:
+            people = ", ".join(self._participants(thread["id"]))
+            unresolved = ", ".join(f"m-{m}" for m in outstanding)
+            lines.append(
+                f"Thread t-{thread['id']} was closed because {reason}. "
+                f"Unresolved: {unresolved}. Participants: {people}."
+            )
+        if len(closed) == 1:
+            only = closed[0][0]["id"]
+            text = f"{lines[0]} Read it with `mailbox.py show {only}`."
+            about, verdict = only, f"t-{only}-closed"
+        else:
+            text = (
+                f"{len(closed)} threads were closed together.\n"
+                + "\n".join(f"- {line}" for line in lines)
+                + "\nRead each with `mailbox.py show <thread id>`."
+            )
+            about, verdict = None, f"{len(closed)}-threads-closed"
+        escalation_thread = self._new_thread(None, about=about)
         self._join(escalation_thread, self.actors.orchestrator)
         cur = self.db.execute(
             "INSERT INTO messages (thread, sender, recipient, kind, text, posted_at)"
@@ -661,12 +682,10 @@ class Store:
                 self.actors.orchestrator,
                 "escalation",
                 text,
-                now,
+                self.clock(),
             ),
         )
-        self._notify_later(
-            "escalation", escalation_thread, ENGINE_SENDER, f"t-{thread['id']}-closed"
-        )
+        self._notify_later("escalation", escalation_thread, ENGINE_SENDER, verdict)
         return int(cur.lastrowid)
 
     # ---- closing and expiry (mailbox-lifecycle) ----
@@ -712,7 +731,7 @@ class Store:
         reports the same threads itself.
         """
         now = self.clock()
-        closed = []
+        closed, to_escalate = [], []
         for thread in self.db.execute(
             "SELECT * FROM threads WHERE closed_at IS NULL ORDER BY id"
         ).fetchall():
@@ -727,7 +746,12 @@ class Store:
                 }
             )
             if not dry_run:
-                self._close(thread, reason, escalate=escalate)
+                outstanding = self._mark_closed(thread, reason)
+                if escalate and outstanding:
+                    to_escalate.append((thread, reason, outstanding))
+        # Threads this tick closed share one escalation (front-end-delivery D3).
+        if to_escalate:
+            self._escalate_closed(to_escalate)
         return closed
 
     def _expire_locked(
@@ -1289,14 +1313,17 @@ class Store:
                     "UPDATE messages SET delivered_at=coalesce(delivered_at, ?) WHERE id=?",
                     (now, row["id"]),
                 )
-        for session in sessions:
-            if session["mode"] != "accept":
-                continue
-            target = self._wake_target(session["agent"])
-            if target != session["id"] or session["id"] in busy:
-                continue
-            for row in self._visible_rows(session["agent"], True, None):
+        # Each unread message wakes one session: one taking part in its thread,
+        # else the agent's mail session (front-end-delivery D1). Opens for the
+        # rest are planned below.
+        agents = list(dict.fromkeys(session["agent"] for session in sessions))
+        for agent in agents:
+            live = [s for s in sessions if s["agent"] == agent]
+            for row in self._visible_rows(agent, True, None):
                 if row["id"] in woken_messages or row["kind"] == REPORT_KIND:
+                    continue
+                session = self._wake_target(row, live)
+                if session is None or session["id"] in busy:
                     continue
                 if row["posted_at"] < session["mode_at"]:
                     continue
@@ -1348,7 +1375,7 @@ class Store:
         planned: set = set()
         for row in rows:
             agent = row["recipient"]
-            if agent in planned or self._live_sessions(agent):
+            if agent in planned or not self._needs_open(row, self._live_sessions(agent)):
                 continue
             if self._open_in_flight(agent, now):
                 continue
@@ -1622,11 +1649,60 @@ class Store:
 
         return self._atomic(work)
 
-    def _wake_target(self, agent: str) -> str | None:
-        for row in self._live_sessions(agent):
-            if row["mode"] == "accept":
-                return row["id"]
+    # ---- which session a message goes to (front-end-delivery D1) ----
+
+    def _takes_part(self, session: str, thread: int) -> bool:
+        """The session posted in the thread, or was spawned, opened or woken
+        for one of its messages."""
+        return (
+            self.db.execute(
+                "SELECT 1 FROM messages WHERE thread=? AND sender_session=?"
+                " UNION SELECT 1 FROM deliveries d JOIN messages m ON m.id=d.message"
+                " WHERE m.thread=? AND d.session=? AND d.kind IN ('spawn','open','wake')"
+                " LIMIT 1",
+                (thread, session, thread, session),
+            ).fetchone()
+            is not None
+        )
+
+    def _is_mail_session(self, session: str) -> bool:
+        """A session the engine opened for mail."""
+        return (
+            self.db.execute(
+                "SELECT 1 FROM deliveries WHERE session=? AND kind='open' LIMIT 1",
+                (session,),
+            ).fetchone()
+            is not None
+        )
+
+    def _parts_and_mail(self, row, live: list) -> tuple:
+        """(live sessions taking part in the message's thread, live mail
+        sessions), refusing ones left out, most recently active first."""
+        shown = [s for s in live if s["mode"] != "refuse"]
+        parts = [s for s in shown if self._takes_part(s["id"], row["thread"])]
+        mail = [s for s in shown if self._is_mail_session(s["id"])]
+        return parts, mail
+
+    def _wake_target(self, row, live: list):
+        """The session a message's turn goes to, or None (count only, or an
+        open is planned). `live` is the agent's live sessions, newest first."""
+        parts, mail = self._parts_and_mail(row, live)
+        if parts:
+            accepting = [s for s in parts if s["mode"] == "accept"]
+            return accepting[0] if accepting else None
+        if mail:
+            return mail[0] if mail[0]["mode"] == "accept" else None
         return None
+
+    def _needs_open(self, row, live: list) -> bool:
+        """No live session takes part and no mail session is live, and not
+        every live session is held."""
+        if not live:
+            return True
+        parts, mail = self._parts_and_mail(row, live)
+        if parts or mail:
+            return False
+        return not all(s["mode"] == "hold" for s in live)
 
     def usage(self, request: dict) -> dict:
         """Tokens a woken turn used, counted against its thread."""

@@ -407,8 +407,19 @@ test("python round trip: post, pending wakes once, inbox reads", async () => {
   await new Promise((r) => setTimeout(r, 20))
   const sent = await api({ op: "post", directory: steward, session: "ses_s", to: "analyst@personal", kind: "question", text: "ping", live })
   expect(sent.error).toBeUndefined()
+  // ses_a takes no part in the new thread: the first message opens a mail
+  // session (front-end-delivery D1); here the plugin reports ses_a as opened.
   const first = await api({ op: "pending", live })
-  expect(first.wakes.map((w: any) => w.message)).toEqual([sent.message])
+  expect(first.wakes).toEqual([])
+  expect(first.opens.map((o: any) => o.message)).toEqual([sent.message])
+  expect((await api({ op: "opened", message: sent.message, session: "ses_a" })).error).toBeUndefined()
+  const again = await api({
+    op: "post", directory: steward, session: "ses_s", to: "analyst@personal",
+    kind: "question", text: "pong", thread: sent.thread, live,
+  })
+  expect(again.error).toBeUndefined()
+  const woken = await api({ op: "pending", live })
+  expect(woken.wakes.map((w: any) => w.message)).toEqual([again.message])
   expect((await api({ op: "pending", live })).wakes).toEqual([])
   const read = await api({ op: "inbox", directory: docs, session: "ses_a" })
   expect(read.messages[0].text).toBe("ping")

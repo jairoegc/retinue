@@ -107,6 +107,33 @@ def test_a_thread_out_of_budget_notifies_its_escalation(mail):
     )
 
 
+def test_threads_closed_by_one_tick_share_one_escalation(mail):
+    # Spec "Several threads pass their deadline together" (front-end-delivery D3).
+    make, dirs, calls = mail
+    store = make()
+    threads = [post(store, dirs, "admin@personal", "docs@personal")["thread"] for _ in range(16)]
+    store.clock.now += 25 * 3600
+    store.pending({})
+    assert len(calls) == 1
+    level, kind, thread, agent, verdict = calls[0]
+    assert (level, kind, agent, verdict) == ("alert", "escalation", "engine", "16-threads-closed")
+    (text,) = [
+        r["text"]
+        for r in store.db.execute("SELECT text FROM messages WHERE kind='escalation'")
+    ]
+    assert all(f"t-{t} " in text for t in threads)
+    assert store.db.execute("SELECT about FROM threads WHERE id=?", (thread,)).fetchone()[0] is None
+
+
+def test_one_thread_closed_by_a_tick_keeps_its_own_escalation(mail):
+    make, dirs, calls = mail
+    store = make()
+    t = post(store, dirs, "admin@personal", "docs@personal")["thread"]
+    store.clock.now += 25 * 3600
+    store.pending({})
+    assert [c[4] for c in calls] == [f"t-{t}-closed"]
+
+
 def test_a_failing_notifier_never_loses_the_message(mail):
     make, dirs, _ = mail
 
