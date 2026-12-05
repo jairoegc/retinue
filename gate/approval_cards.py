@@ -24,10 +24,12 @@ import json
 import sys
 import time
 
-from common import APPROVAL_TTL_SECONDS, GATE_STATE_DIR, policy_or_none
+from common import APPROVAL_TTL_SECONDS, GATE_STATE_DIR, PENDING_DIR, policy_or_none
 
 # Written by the plugin, one JSON line per answered or withdrawn card:
-# {"at", "draft", "outcome"}. Outcomes: granted, declined, expired,
+# {"at", "draft", "outcome"}, plus "kind", "tool", "folder" and "session"
+# when the draft's pending record could be read (card-log-type). Never the
+# command or its content. Outcomes: granted, declined, expired,
 # unavailable (no card could be raised), shared (waited on another's card).
 CARDS_LOG = GATE_STATE_DIR / "approval-cards.jsonl"
 OUTCOMES = ("granted", "declined", "expired", "unavailable", "shared")
@@ -74,6 +76,7 @@ def status() -> dict:
         "gaps": gaps,
         "ttl_seconds": APPROVAL_TTL_SECONDS,
         "log": str(CARDS_LOG),
+        "pending": str(PENDING_DIR),
     }
 
 

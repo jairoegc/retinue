@@ -68,7 +68,7 @@ def test_write_outside_is_denied_with_a_draft_id(run_hook, planner, shared, home
 def test_approval_lets_one_identical_write_through(run_hook, planner, shared, home):
     event = write(home / "x/y.md")
     first = run_hook(HOOK, event, project_dir=str(planner))
-    approval_id = reason(first).split("Draft id ")[1][:12]
+    approval_id = reason(first).split("draft id ")[1][:12]
     markers = home / ".local/state/retinue/approvals"
     markers.mkdir(parents=True)
     (markers / approval_id).write_text(str(time.time()))
@@ -236,7 +236,7 @@ def test_shell_write_into_a_grant_passes(run_hook, planner, shared):
 
 
 def pending_record(home: Path, result: dict) -> dict:
-    approval_id = reason(result).split("Draft id ")[1][:12]
+    approval_id = reason(result).split("draft id ")[1][:12]
     folder = home / ".local/state/retinue" / "pending"
     return json.loads((folder / f"{approval_id}.json").read_text())
 
@@ -253,3 +253,23 @@ def test_a_denied_write_records_a_waiting_draft_for_the_pets(
 def test_the_waiting_draft_holds_no_path(run_hook, planner, shared, home):
     result = run_hook(HOOK, write(home / "x/y.md"), project_dir=str(planner))
     assert "y.md" not in json.dumps(pending_record(home, result))
+
+
+def test_write_block_is_card_first_when_cards_are_on(
+    run_hook, planner, shared, home, instance_dir, sync_policy
+):
+    path = instance_dir / "instance.json"
+    data = json.loads(path.read_text())
+    data["services"]["gate"]["approval_cards"] = True
+    path.write_text(json.dumps(data))
+    sync_policy()
+    text = reason(run_hook(HOOK, write(home / "x/y.md"), project_dir=str(planner)))
+    assert "draft id" in text and "on the approval card" in text
+    assert "reply `approve" not in text
+
+
+def test_write_block_keeps_the_typed_form_when_cards_are_off(
+    run_hook, planner, shared, home
+):
+    text = reason(run_hook(HOOK, write(home / "x/y.md"), project_dir=str(planner)))
+    assert "draft id" in text and "reply `approve" in text

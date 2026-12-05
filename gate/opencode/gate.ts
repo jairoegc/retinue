@@ -31,7 +31,7 @@
 // ----------------------------------------------------------------------------
 
 import { spawn } from "node:child_process"
-import type { CardChannel } from "./approval_channel"
+import { withTypedFallback, type CardChannel } from "./approval_channel"
 import { inspectCodeMode } from "./code_mode"
 import { readFileSync } from "node:fs"
 import { homedir } from "node:os"
@@ -415,8 +415,9 @@ export async function checkToolCall(config: GateConfig, i: ExecuteInput): Promis
   } catch (err) {
     // A block with a draft id may be answered on a card; a grant records the
     // approval, and the guards run again to consume it. Anything else throws.
-    if (!(err instanceof Error) || config.cards === undefined) throw err
-    if (!(await config.cards.offer(i, err))) throw err
+    if (!(err instanceof Error)) throw err
+    if (config.cards === undefined) throw withTypedFallback(err)
+    if (!(await config.cards.offer(i, err))) throw withTypedFallback(err)
     await guards()
   }
   // Every guard passed on a payload that was not allowed: that is an operator
@@ -513,7 +514,7 @@ export async function recordCardApproval(config: GateConfig, draft: string, sess
 
 // The cards' switch and fence, from gate/approval_cards.py (design D5). Any
 // failure reads as off: the block with a draft id applies, as before.
-export type CardStatus = { on: boolean; fence?: boolean; switch?: boolean; ttl_seconds?: number; log?: string }
+export type CardStatus = { on: boolean; fence?: boolean; switch?: boolean; ttl_seconds?: number; log?: string; pending?: string }
 
 export async function cardStatus(config: GateConfig): Promise<CardStatus> {
   try {
