@@ -53,6 +53,16 @@ def test_record_holds_no_tool_input(run_hook, home):
           "tool_input": {"body": "x"}}, "confluence"),
         ({"tool_name": "mcp__claude_ai_Microsoft_365__teams_send_chat_message",
           "tool_input": {"text": "x"}}, "chat"),
+        ({"tool_name": "Bash",
+          "tool_input": {"command": "gh issue create --title x --body y"}}, "github"),
+        ({"tool_name": "Bash",
+          "tool_input": {"command": "gh api repos/o/r/issues -f title=x"}}, "github"),
+        ({"tool_name": "Bash",
+          "tool_input": {"command": "curl -X POST https://example.org/hook -d x=1"}},
+         "web request"),
+        ({"tool_name": "Bash",
+          "tool_input": {"command": "wget --post-data=x=1 https://example.org/hook"}},
+         "web request"),
     ],
 )  # fmt: skip
 def test_target_kind_comes_from_the_tool(run_hook, home, event, target):
@@ -96,3 +106,16 @@ def test_shell_cannot_touch_the_pending_folder(run_hook):
     result = run_hook(SECRETS, event)
     assert decision(result) == "deny"
     assert "pending" in reason(result)
+
+
+def test_a_shell_write_of_no_known_kind_is_other():
+    import sys
+
+    from gate_helpers import HOOKS_DIR
+
+    sys.path.insert(0, str(HOOKS_DIR))
+    from guard_external_writes import target_kind
+
+    assert target_kind("Bash", "echo hi") == "other"
+    assert target_kind("Bash", "cd /r && git push origin dev") == "git push"
+    assert target_kind("Bash", "curl -s https://example.org && gh pr create") == "pr"

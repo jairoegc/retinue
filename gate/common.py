@@ -82,6 +82,17 @@ def delegated(found: "Policy | None") -> bool:
     return bool(name and os.environ.get(name))
 
 
+# The words that say a card will answer; the plugin looks for them to add the
+# typed form when no card can be shown (gate/opencode/approval_channel.ts).
+CARD_MARK = "on the approval card"
+
+
+def cards_on(found: "Policy | None") -> bool:
+    """The policy's card switch; only a literal true turns it on. The plugin
+    adds the typed form when the fence or the session says no card can show."""
+    return found is not None and found.data.get("approval_cards") is True
+
+
 def missing_policy() -> str:
     return f"no gate policy at {policy.policy_path()}"
 
