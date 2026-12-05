@@ -8,6 +8,10 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Card log type** (gate `card-log-type`): each approval card outcome is
+  logged with the kind of action, tool, folder and session, never the
+  command; shell writes are split into `github`, `web request` and `other`.
+  Gate 0.3.2.
 - **Mailbox lifecycle** (`mailbox-lifecycle`): a `report` message kind that
   wakes nobody; threads close silently when settled or past deadline with
   nothing outstanding (escalating only if a question or blocker is); idle
