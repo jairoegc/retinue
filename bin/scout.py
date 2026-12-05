@@ -57,6 +57,8 @@ STATUS_FILE = "status.json"
 FINDINGS_DIR = "findings"
 TABLE_COLUMNS = ("name", "url", "claim", "evidence", "seen_by", "angles", "status")
 SAMPLE_RATIO = 0.2
+CREDIT_PROVIDERS = ("copilot",)  # providers that bill credits per scout
+RAW_DIR = "raw"
 MIN_CLAIM_WORD = 4
 
 
@@ -231,6 +233,17 @@ def add_angle(run: Path, angle_id: str, brief: str, not_covered: list) -> dict:
     return _edited(run, change)
 
 
+def set_brief(run: Path, angle_id: str, brief: str) -> dict:
+    def change(plan: dict) -> None:
+        for angle in plan["angles"]:
+            if angle["id"] == angle_id:
+                angle["brief"] = brief
+                return
+        raise ScoutError(f"no angle {angle_id}")
+
+    return _edited(run, change)
+
+
 def set_count(run: Path, count: int) -> dict:
     def change(plan: dict) -> None:
         if count < 1 or count > plan["cap"]:
@@ -323,6 +336,7 @@ class Slot:
     name: str
     cap: int
     credits: float = 0.0
+    priced: bool = True
     available: bool = True
     running: int = field(default=0, compare=False)
 
@@ -355,7 +369,14 @@ def slots_from_roster(roster: dict, org: str, config: dict, public: bool) -> lis
         if own is None and config.get("providers"):
             continue  # the scout config lists the providers scouts may use
         own = own or {}
-        slots.append(Slot(name, int(own.get("cap", 1)), float(own.get("credits", 0))))
+        slots.append(
+            Slot(
+                name,
+                int(own.get("cap", 1)),
+                float(own.get("credits", 0)),
+                priced="credits" in own,
+            )
+        )
     if not slots:
         raise ScoutError(f"no provider may serve scouts for {org}")
     return slots
@@ -382,10 +403,16 @@ def preview(plan: dict, slots: list, caps: Caps) -> dict:
     for name, count, _ in shares:
         split[name] = count
     credits = sum(split[s.name] * s.credits for s in slots)
+    unpriced = [
+        s.name
+        for s in slots
+        if s.name in CREDIT_PROVIDERS and not s.priced and split[s.name]
+    ]
     return {
         "scouts": wanted,
         "split": split,
         "credits": credits,
+        "unpriced": unpriced,
         "subscription": split.get("subscription", 0),
         "cut": len(selected_angles(plan)) - wanted,
     }
@@ -398,6 +425,11 @@ def show_preview(info: dict) -> str:
         f"provider split: {split or 'none'}",
         f"estimated credits: {info['credits']:.1f}",
     ]
+    for name in info.get("unpriced", []):
+        lines.append(
+            f"warning: {name} bills credits but the roster scout block has no "
+            f"providers.{name}.credits, so the estimate above leaves it out"
+        )
     if info["subscription"]:
         lines.append(
             f"{info['subscription']} scouts would run on the Claude subscription"
@@ -483,7 +515,8 @@ def run_scouts(
             try:
                 rows = parse_findings(text, angle["id"])
             except FindingsError as exc:
-                record(angle["id"], "failed", slot.name, str(exc))
+                kept = keep_raw(run, angle["id"], text)
+                record(angle["id"], "failed", slot.name, f"{exc} (raw: {kept})")
                 return
             (run / FINDINGS_DIR / f"{angle['id']}.json").write_text(
                 json.dumps(rows, indent=2) + "\n"
@@ -678,8 +711,10 @@ def supports(row: dict, page: str | None) -> bool:
 def verify(rows: list, fetch: Fetch, rng: random.Random | None = None) -> list:
     """Check rows seen once and a random sample of the rest; keep every row.
 
-    A row whose evidence does not support its claim is marked `unverified`;
-    one that does is `verified`; one not looked at stays `unchecked`.
+    A row whose evidence pages loaded but do not back it is `unsupported`; one
+    whose evidence could not be fetched at all (no page, a blocked or
+    JavaScript-only site) is `unreachable`, which is not evidence against it;
+    one that is backed is `verified`; one not looked at stays `unchecked`.
     """
     rng = rng or random.Random()
     many = [r for r in rows if r["seen_by"] > 1]
@@ -688,9 +723,24 @@ def verify(rows: list, fetch: Fetch, rng: random.Random | None = None) -> list:
     for row in rows:
         if id(row) not in chosen:
             continue
-        ok = any(supports(row, fetch(url)) for url in row["evidence"])
-        row["status"] = "verified" if ok else "unverified"
+        pages = [fetch(url) for url in row["evidence"]]
+        if any(supports(row, page) for page in pages):
+            row["status"] = "verified"
+        elif any(page for page in pages):
+            row["status"] = "unsupported"
+        else:
+            row["status"] = "unreachable"
     return rows
+
+
+STATUSES = ("verified", "unsupported", "unreachable", "unchecked")
+
+
+def status_counts(rows: list) -> str:
+    """One line with how many rows hold each verifier status."""
+    return ", ".join(
+        f"{sum(r['status'] == name for r in rows)} {name}" for name in STATUSES
+    )
 
 
 # --[ 6. render ]-------------------------------------------------------------
@@ -796,7 +846,7 @@ def docs_handoff(rows: list, question: str, status: dict) -> str:
     The scout side writes no layout; `docs` owns the company templates.
     """
     verified = sum(r["status"] == "verified" for r in rows)
-    unverified = sum(r["status"] == "unverified" for r in rows)
+    unverified = sum(r["status"] in ("unsupported", "unreachable") for r in rows)
     return (
         f"Lay out a PDF draft on the company template.\nQUESTION: {question}\n"
         f"SUMMARY: {len(rows)} rows, {verified} verified, {unverified} "
@@ -837,6 +887,15 @@ def reduce_repo(describe: Callable[[str], str], repo_name: str, paths: list) -> 
 
 
 # --[ 8. command line ]-------------------------------------------------------
+
+
+def keep_raw(run: Path, name: str, text: str) -> Path:
+    """Save a model's raw answer in the run folder, for debugging a failure."""
+    folder = run / RAW_DIR
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{name}.txt"
+    path.write_text(text)
+    return path
 
 
 def run_dir(state: Path, run_id: str) -> Path:
@@ -913,6 +972,7 @@ def main(argv: list) -> int:
     edit.add_argument("--drop")
     edit.add_argument("--add")
     edit.add_argument("--count", type=int)
+    edit.add_argument("--brief", help="ID:new brief for an existing angle")
     args = parser.parse_args(argv)
     try:
         return dispatch(args)
@@ -935,8 +995,12 @@ def dispatch(args) -> int:
     if args.action == "plan":
         cap = args.count or int(config.get("default_count", 8))
         reply = delegate(SCOUT_AGENT, planner_prompt(args.question, cap), tier="smart")
-        plan = parse_plan(reply, args.question, cap, args.org)
         run_id = new_run_id()
+        try:
+            plan = parse_plan(reply, args.question, cap, args.org)
+        except ScoutError as exc:
+            kept = keep_raw(run_dir(state, run_id), "plan", reply)
+            raise ScoutError(f"{exc} (raw answer kept at {kept})") from exc
         save_plan(run_dir(state, run_id), plan)
         print(f"run {run_id}\n{show_plan(plan)}")
         return 0
@@ -950,10 +1014,15 @@ def dispatch(args) -> int:
         elif args.add:
             ident, _, brief = args.add.partition(":")
             plan = add_angle(run, ident.strip(), brief.strip(), [])
+        elif args.brief:
+            ident, _, brief = args.brief.partition(":")
+            if not brief.strip():
+                raise ScoutError("--brief needs ID:text")
+            plan = set_brief(run, ident.strip(), brief.strip())
         elif args.count:
             plan = set_count(run, args.count)
         else:
-            raise ScoutError("edit needs --drop, --add or --count")
+            raise ScoutError("edit needs --drop, --add, --brief or --count")
         print(show_plan(plan))
     elif args.action == "approve":
         print(show_plan(approve(run)))
@@ -976,6 +1045,7 @@ def dispatch(args) -> int:
                 )
         else:
             rows = verify(merge(load_findings(run)), default_fetch)
+            print(f"rows: {len(rows)}; {status_counts(rows)}", file=sys.stderr)
             out = {
                 "md": lambda: render_markdown(rows),
                 "csv": lambda: render_csv(rows),

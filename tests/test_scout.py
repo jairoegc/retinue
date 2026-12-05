@@ -330,7 +330,7 @@ def test_verifier_marks_unsupported_rows_and_keeps_them():
     out = scout.verify(rows, pages.get, random.Random(1))
     status = {r["name"]: r["status"] for r in out}
     assert len(out) == 2
-    assert status == {"Real Co": "verified", "Ghost Co": "unverified"}
+    assert status == {"Real Co": "verified", "Ghost Co": "unsupported"}
 
 
 def test_verifier_samples_the_rows_seen_more_than_once():
@@ -348,7 +348,7 @@ def test_verifier_samples_the_rows_seen_more_than_once():
 
     scout.verify(rows, fetch, random.Random(3))
     assert 0 < len(fetched) < 10
-    assert {r["status"] for r in rows} == {"unverified", "unchecked"}
+    assert {r["status"] for r in rows} == {"unreachable", "unchecked"}
 
 
 def test_table_columns_and_sources():
@@ -435,3 +435,78 @@ def test_verifier_matches_the_core_name_in_visible_text():
     assert scout.core_name(row["name"]) == "Rever"
     assert scout.supports(row, page)
     assert not scout.supports(row, "<script>Rever</script><p>nothing here</p>")
+
+
+# --[ follow-ups from the first real run ]---------------------------------------
+
+
+def test_a_fetch_failure_is_unreachable_not_unsupported():
+    rows = scout.merge(
+        [finding(name="Js Co", url="https://js.cl", evidence_url="https://js.cl/e")]
+    )
+    out = scout.verify(rows, lambda url: None, random.Random(1))
+    assert out[0]["status"] == "unreachable"
+
+
+def test_one_loading_page_that_does_not_back_the_row_makes_it_unsupported():
+    rows = scout.merge(
+        [finding(name="Js Co", url="https://js.cl", evidence_url="https://js.cl/e")]
+    )
+    rows[0]["evidence"] = ["https://js.cl/a", "https://js.cl/b"]
+    pages = {"https://js.cl/b": "something unrelated"}
+    out = scout.verify(rows, pages.get, random.Random(1))
+    assert out[0]["status"] == "unsupported"
+
+
+def test_status_counts_name_every_status():
+    rows = [{"status": "verified"}, {"status": "unreachable"}, {"status": "verified"}]
+    assert scout.status_counts(rows) == (
+        "2 verified, 0 unsupported, 1 unreachable, 0 unchecked"
+    )
+
+
+def copilot_slots(config):
+    roster = {"org_providers": {"agents": ["copilot"]}, "providers": {}}
+    return scout.slots_from_roster(roster, "agents", config, True)
+
+
+def two_angle_plan():
+    return {"angles": [{"id": "a"}, {"id": "b"}], "count": 2}
+
+
+def test_a_copilot_slot_without_credits_warns_in_the_preview():
+    slots = copilot_slots({"providers": {"copilot": {"cap": 2}}})
+    info = scout.preview(two_angle_plan(), slots, scout.Caps())
+    assert info["unpriced"] == ["copilot"]
+    assert "providers.copilot.credits" in scout.show_preview(info)
+
+
+def test_a_copilot_slot_with_credits_does_not_warn():
+    slots = copilot_slots({"providers": {"copilot": {"cap": 2, "credits": 1.5}}})
+    info = scout.preview(two_angle_plan(), slots, scout.Caps())
+    assert info["unpriced"] == [] and info["credits"] == 3.0
+
+
+def test_an_angle_brief_can_be_edited_and_withdraws_approval(tmp_path):
+    scout.save_plan(tmp_path, scout.parse_plan(PLAN_TEXT, "q?", 3))
+    scout.approve(tmp_path)
+    plan = scout.set_brief(tmp_path, "chile", "robot makers in Chile and Peru")
+    assert plan["angles"][0]["brief"] == "robot makers in Chile and Peru"
+    assert plan["approved"] is False
+    with pytest.raises(scout.ScoutError, match="no angle"):
+        scout.set_brief(tmp_path, "nope", "x")
+
+
+def test_a_scout_answer_that_is_not_findings_is_kept_raw(tmp_path):
+    plan = scout.parse_plan(PLAN_TEXT, "q?", 3)
+    plan["approved"] = True
+    plan["angles"] = plan["angles"][:1]
+    plan["count"] = 1
+    slots = [scout.Slot("subscription", 1)]
+    scout.run_scouts(
+        tmp_path, plan, slots, lambda provider, prompt: ("not json at all", 0.0)
+    )
+    kept = tmp_path / scout.RAW_DIR / "chile.txt"
+    assert kept.read_text() == "not json at all"
+    note = scout.read_status(tmp_path)["angles"]["chile"]
+    assert note["state"] == "failed" and str(kept) in note["note"]

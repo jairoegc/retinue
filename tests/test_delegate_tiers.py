@@ -572,19 +572,25 @@ def test_a_subscription_run_carries_the_inherited_task_too(world, monkeypatch):
 
 def test_the_log_line_carries_the_trimmed_error_detail(world, caplog):
     world["results"] = [
-        result(**FAILED | {"subtype": "error", "error_detail": "status 429 " + "x" * 600}),
+        result(
+            **FAILED | {"subtype": "error", "error_detail": "status 429 " + "x" * 600}
+        ),
         result(),
     ]
     with caplog.at_level("INFO", logger="delegate"):
         delegate.delegate("narrow@acme", "hi")
-    line = next(r.getMessage() for r in caplog.records if "error class" in r.getMessage())
+    line = next(
+        r.getMessage() for r in caplog.records if "error class" in r.getMessage()
+    )
     assert "detail: status 429" in line
     assert len(line) < 500
 
 
 def test_the_exhausted_error_names_why_each_provider_failed(world):
     world["results"] = [
-        result(**FAILED | {"subtype": "error", "error_detail": "status 503 Overloaded"}),
+        result(
+            **FAILED | {"subtype": "error", "error_detail": "status 503 Overloaded"}
+        ),
         result(**FAILED | {"subtype": "error", "error_detail": "status 429 slow down"}),
         result(**FAILED | {"subtype": "error", "error_detail": "status 500 oops"}),
     ]

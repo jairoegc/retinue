@@ -693,7 +693,9 @@ def _run_opencode_agent(
             return f"{result_header(agent_name, result, resolution)}\n{result.text}"
         detail = failure_text(result)
         summary = failure_summary(detail)
-        failed.append(f"{ran_on}: {result.subtype}" + (f": {summary}" if summary else ""))
+        failed.append(
+            f"{ran_on}: {result.subtype}" + (f": {summary}" if summary else "")
+        )
         if result.subtype not in RETRYABLE_PROVIDER_FAILURES:
             raise DelegationError(
                 f"{agent_name} failed ({result.subtype}): {result.text}"
