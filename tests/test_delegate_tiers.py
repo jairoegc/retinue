@@ -604,3 +604,16 @@ def test_failure_summary_trims_and_masks_secrets():
 
 def test_failure_summary_of_nothing_is_empty():
     assert delegate.failure_summary("") == ""
+
+
+@pytest.mark.parametrize(
+    "detail", ["Authentication Fails (governor)", "Model unavailable: github-copilot/x"]
+)
+def test_a_login_looking_error_names_the_account_to_log_in(detail):
+    hint = delegate.login_hint(detail, "deepseek", "acme")
+    assert "deepseek-acme" in hint and "login" in hint
+
+
+def test_other_errors_and_the_subscription_get_no_login_hint():
+    assert delegate.login_hint("status 503", "deepseek", "acme") == ""
+    assert delegate.login_hint("Authentication Fails", "subscription", "acme") == ""
