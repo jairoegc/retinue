@@ -21,6 +21,8 @@ import {
   cardText,
   draftOf,
   forceAsk,
+  pendingReader,
+  type CardAbout,
   type CardOutcome,
   type ChannelDeps,
   type EvaluateInput,
@@ -332,4 +334,81 @@ test("a_typed_form_block_is_left_alone", () => {
   expect(withTypedFallback(BLOCK)).toBe(BLOCK)
   const delegated = new Error("Warden: delegated runs never write externally. Return this call to Chief as a draft.")
   expect(withTypedFallback(delegated)).toBe(delegated)
+})
+
+// --[ card-log-type: what a card was for ]--------------------------------------
+
+const MARKER = "zz-marker-7f3a"
+const MARKED = { ...PUSH, input: { command: `git -C /r push origin ${MARKER}` } }
+
+function pendingDir(record: object | null): string {
+  const dir = mkdtempSync(join(tmp, "pending-"))
+  if (record !== null) writeFileSync(join(dir, `${DRAFT}.json`), JSON.stringify(record))
+  return dir
+}
+
+const RECORD = { cwd: "/home/x/repo/r", tool: "Bash", target: "git push", at: 1 }
+
+function aboutLog(answer: Answer, record: object | null, ttlMs = 2000) {
+  const fake = fakePermission(answer)
+  const path = join(mkdtempSync(join(tmp, "log-")), "cards.jsonl")
+  const write = cardLogger(path)
+  const logged: Array<[string, CardOutcome, CardAbout | undefined]> = []
+  const { d } = deps(fake.permission, {
+    ttlMs,
+    pending: pendingReader(pendingDir(record)),
+    log: (draft, outcome, about) => {
+      logged.push([draft, outcome, about])
+      write(draft, outcome, about)
+    },
+  })
+  return { channel: approvalChannel(d), logged, path }
+}
+
+const lines = (path: string) =>
+  readFileSync(path, "utf8").trim().split("\n").map((l) => JSON.parse(l))
+
+test("a_granted_card_logs_kind_tool_folder_and_session", async () => {
+  const { channel, path } = aboutLog("once", RECORD)
+  expect(await channel.offer(MARKED, BLOCK)).toBe(true)
+  const [entry] = lines(path)
+  expect(entry).toMatchObject({ draft: DRAFT, outcome: "granted", kind: "git push", tool: "Bash", folder: RECORD.cwd, session: "ses_root" })
+  expect(Object.keys(entry).sort()).toEqual(["at", "draft", "folder", "kind", "outcome", "session", "tool"])
+})
+
+test("declined_and_expired_cards_log_the_kind_too", async () => {
+  const declined = aboutLog("reject", RECORD)
+  await expect(declined.channel.offer(MARKED, BLOCK)).rejects.toThrow("declined")
+  expect(lines(declined.path)[0]).toMatchObject({ outcome: "declined", kind: "git push" })
+  const expired = aboutLog("never", RECORD, 30)
+  await expect(expired.channel.offer(MARKED, BLOCK)).rejects.toThrow("expired")
+  expect(lines(expired.path)[0]).toMatchObject({ outcome: "expired", kind: "git push" })
+})
+
+test("a_missing_or_broken_record_logs_the_old_fields_and_still_approves", async () => {
+  const missing = aboutLog("once", null)
+  expect(await missing.channel.offer(MARKED, BLOCK)).toBe(true)
+  expect(Object.keys(lines(missing.path)[0]).sort()).toEqual(["at", "draft", "outcome", "session"])
+  const fake = fakePermission("once")
+  const { d, recorded } = deps(fake.permission, {
+    pending: () => {
+      throw new Error("unreadable")
+    },
+  })
+  expect(await approvalChannel(d).offer(MARKED, BLOCK)).toBe(true)
+  expect(recorded).toEqual([`ses_root:${DRAFT}`])
+})
+
+test("the_log_never_holds_the_command", async () => {
+  // A record carrying extra fields (or the command) adds only the named ones.
+  const { channel, path } = aboutLog("once", { ...RECORD, command: MARKED.input.command, input: MARKER })
+  expect(await channel.offer(MARKED, BLOCK)).toBe(true)
+  expect(readFileSync(path, "utf8")).not.toContain(MARKER)
+})
+
+test("the_pending_reader_takes_only_a_draft_id", () => {
+  const read = pendingReader(pendingDir(RECORD))
+  expect(read(DRAFT)).toEqual({ kind: "git push", tool: "Bash", folder: RECORD.cwd })
+  expect(read("../../etc/x")).toBeNull()
+  expect(pendingReader("")(DRAFT)).toBeNull()
 })

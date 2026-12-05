@@ -442,18 +442,33 @@ MCP_TARGETS = (
 
 
 def target_kind(tool_name: str, command: str) -> str:
+    """The kind of a blocked call, for the pending record and the card log.
+
+    A shell command takes the kind of its first segment that names one; one
+    that names none (a write the gate refused by another shape) is "other".
+    """
     if tool_name == "Bash":
         for segment in SEGMENT_SPLIT.split(command):
             words = command_words(segment)
-            if words[:1] == ["git"] and git_subcommand(words[1:]) == "push":
+            if not words:
+                continue
+            program, args = words[0], words[1:]
+            name = program.rsplit("/", 1)[-1]
+            if program == "git" and git_subcommand(args) == "push":
                 return "git push"
             if words[:2] == ["gh", "pr"]:
                 return "pr"
-            if words and gated_script_call(words[0], words[1:]):
+            if gated_script_call(program, args):
                 return "engine"
-            if words and twg.is_twg(words[0]):
-                return twg.target(words[1:])
-        return "github"
+            if twg.is_twg(program):
+                return twg.target(args)
+            if program == "gh" and gh_writes(args):
+                return "github"
+            if (name == "curl" and curl_writes(args)) or (
+                name == "wget" and wget_writes(args)
+            ):
+                return "web request"
+        return "other"
     name = tool_name.lower()
     for kind, needles in MCP_TARGETS:
         if any(needle in name for needle in needles):

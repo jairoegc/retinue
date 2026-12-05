@@ -58,6 +58,14 @@ def test_the_ttl_is_the_approval_lifetime():
     assert approval_cards.status()["ttl_seconds"] == APPROVAL_TTL_SECONDS
 
 
+def test_status_names_the_pending_folder(home):
+    # The plugin reads each draft's record from there when it raises a card;
+    # it sits beside the card log in the gate's state folder.
+    result = status(home)
+    assert result["pending"] == str(Path(result["log"]).parent / "pending")
+    assert result["pending"].startswith(str(home))
+
+
 def test_a_fence_gap_keeps_them_off(monkeypatch):
     sys.path.insert(0, str(HOOKS_DIR))
     import approval_cards

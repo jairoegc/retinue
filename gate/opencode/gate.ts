@@ -514,7 +514,7 @@ export async function recordCardApproval(config: GateConfig, draft: string, sess
 
 // The cards' switch and fence, from gate/approval_cards.py (design D5). Any
 // failure reads as off: the block with a draft id applies, as before.
-export type CardStatus = { on: boolean; fence?: boolean; switch?: boolean; ttl_seconds?: number; log?: string }
+export type CardStatus = { on: boolean; fence?: boolean; switch?: boolean; ttl_seconds?: number; log?: string; pending?: string }
 
 export async function cardStatus(config: GateConfig): Promise<CardStatus> {
   try {

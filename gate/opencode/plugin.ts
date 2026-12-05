@@ -11,7 +11,7 @@
 //           in through handle.ts.
 // ----------------------------------------------------------------------------
 
-import { approvalChannel, cardLogger, forceAsk, type PermissionApi } from "./approval_channel"
+import { approvalChannel, cardLogger, forceAsk, pendingReader, type PermissionApi } from "./approval_channel"
 import {
   cardStatus,
   checkToolCall,
@@ -71,6 +71,7 @@ export async function setupCards(ctx: PluginSetupContext, config: GateConfig): P
     delegated: delegatedRun,
     record: (draft, sessionID) => recordCardApproval(config, draft, sessionID),
     log: cardLogger(status.log ?? ""),
+    pending: pendingReader(status.pending ?? ""),
     ttlMs: (status.ttl_seconds ?? 600) * 1000,
   })
 }
