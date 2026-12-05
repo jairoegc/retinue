@@ -8,6 +8,15 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Scout research** (`scout-swarm`): `bin/scout.py` runs a breadth-research
+  pipeline: a planner splits a question into disjoint angles, the operator
+  approves the plan and a provider/credit preview, scouts run in parallel
+  with a per-provider concurrency cap and fall-through (subscription last),
+  findings are merged and counted in code, rows are verified and marked
+  `unverified` rather than dropped, and the table is written as Markdown,
+  CSV or a workbook. Repo questions are reduced to a neutral description
+  first. Needs a `scout` agent (`~/repo/agents/scout` in this instance) and
+  an optional `scout` block in the roster (providers, caps, model).
 - **Card log type** (gate `card-log-type`): each approval card outcome is
   logged with the kind of action, tool, folder and session, never the
   command; shell writes are split into `github`, `web request` and `other`.
