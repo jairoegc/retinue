@@ -16,7 +16,7 @@
 ## 3. Merge, verify, render
 
 - [x] 3.1 Merge findings by normalized domain and name, counting `seen_by`, in code with no model; verify two scouts on one domain give one row with count two.
-- [x] 3.2 Add the verifier: fetch evidence for rows seen once and a random sample of the rest, mark `unverified`, never delete; verify with a fixture whose evidence does not match.
+- [x] 3.2 Add the verifier: fetch evidence for rows seen once and a random sample of the rest, mark `unsupported` or `unreachable`, never delete; verify with a fixture whose evidence does not match.
 - [x] 3.3 Write the table as Markdown, CSV and workbook; verify the columns and the sources.
 - [x] 3.4 Hand the table and a short summary to `docs@agents` for a PDF draft; verify the scout agent writes no template.
 
@@ -31,3 +31,12 @@
 - [x] 5.1 Correct the stale "gate does not run inside Copilot" comment in the swarm's `swarm.py`; verify the swarm tests still pass.
 - [x] 5.2 Run one real question, "robot providers in Latin America", with a small count; verify the table, the provider split and the credit cost match the preview.
 - [x] 5.3 Run `make test`, update the CHANGELOG, promote `dev` to `stage` to `prod` and push each repo alone.
+
+## Follow-ups from the first real run
+
+- [x] F.1 Scouts are fetch-only; the engine turns OpenCode web search off for headless runs.
+- [x] F.2 Verifier statuses `unsupported` and `unreachable`, with printed counts.
+- [x] F.3 Preview warns when a Copilot slot has no `credits`.
+- [x] F.4 `edit --brief ID:text`.
+- [x] F.5 Raw planner and scout answers are kept in the run folder on failure.
+- [x] F.6 Specs and design updated for the roster `scout` block and fetch-only scouts.

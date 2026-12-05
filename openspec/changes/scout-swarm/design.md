@@ -23,8 +23,10 @@
 **Non-Goals:**
 - No change to the swarm's `summarize` and `extract` classes.
 - No new provider, and no change to approvals or data classes.
-- No live scraping of sites that forbid it; scouts use search and fetch tools
-  of their provider only.
+- No live scraping of sites that forbid it; scouts use fetch only. OpenCode's
+  own web search needs a provider choice that a headless run cannot answer, so
+  the engine turns it off (`opencode.websearch` opts in) and a scout searches
+  by fetching a search page.
 - No PDF layout in the scout agent.
 
 ## Decisions
@@ -36,15 +38,20 @@
 2. **Merge and dedupe in code.** Normalized domain plus name; counting and
    comparison belong to code, as for the swarm's local model. Overlap becomes
    `seen_by`.
-3. **Verifier keeps rows.** Scouts hallucinate sources. Marking `unverified`
+3. **Verifier keeps rows.** Scouts hallucinate sources. Marking rows
    keeps the operator's judgement in the loop instead of a model deleting
-   rows.
+   rows. A real run showed that "could not fetch" (blocked or JavaScript-only
+   pages) and "page loaded but does not name the entity" are different
+   findings, so the statuses are `verified`, `unsupported`, `unreachable` and
+   `unchecked`, and the counts are printed.
 4. **Two operator checks.** The plan (angles) first, then the preview (provider
    split, credits). The first prevents a bad split, the second a surprise bill.
 5. **Per-provider concurrency, first allowed provider per scout.** A small
    local model takes 1 or 2 at once; overflow goes down the roster's order,
-   Claude last. The caps are config under the instance's roster and are tuned
-   after the first real run.
+   Claude last. The caps are config under the instance's roster, in an
+   optional `scout` block: `providers.<name>.{cap,model,credits}`,
+   `max_scouts`, `max_credits`, `default_count`. Copilot is credit-billed, so
+   the preview warns when its `credits` value is missing.
 6. **Repo questions go through a neutral description.** One reduction step on
    an approved provider; scouts never see the repo. Alternative: show scouts
    the repo on approved providers only. Rejected: it shrinks the pool and
