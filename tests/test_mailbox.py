@@ -1687,3 +1687,111 @@ def test_api_knows_the_new_ops(world):
         "error", ""
     )
     assert "none" in handle(store, {"op": "spawn-thread", "directory": "/nowhere"})
+
+
+# --[ mailbox-lifecycle ]--------------------------------------------------------
+
+
+def _state(store, task_id):
+    return store.db.execute("SELECT state FROM tasks WHERE id=?", (task_id,)).fetchone()[0]
+
+
+def test_a_report_wakes_nobody_and_is_never_outstanding(world):
+    store, dirs, _ = world
+    store.set_mode("acc", str(dirs[ORCH]), "accept")
+    sent = post(store, dirs, "planner@acme", ORCH, "report", "done")
+    assert sent["report"] is True
+    assert store.pending({})["wakes"] == []
+    assert store._outstanding(sent["thread"]) == []
+
+
+def test_a_run_may_post_a_report(world):
+    store, dirs, _ = world
+    assert post(store, dirs, "admin@personal", ORCH, "report", "x", run="r")["message"]
+
+
+def test_settled_thread_closes_silently_but_open_question_keeps_it_open(world):
+    store, dirs, clock = world
+    done = post(store, dirs, "planner@acme", ORCH, "report", "done")
+    asked = post(store, dirs, "admin@personal", "docs@personal", text="q?")
+    clock.tick(7 * 3600)
+    store.pending({})
+    open_ids = {t["thread"] for t in store.threads(open_only=True)}
+    assert done["thread"] not in open_ids
+    assert asked["thread"] in open_ids
+    assert escalations(store) == []
+
+
+def test_deadline_closes_with_escalation_only_when_outstanding(world):
+    store, dirs, clock = world
+    done = post(store, dirs, "planner@acme", ORCH, "report", "done")
+    asked = post(store, dirs, "admin@personal", "docs@personal", text="q?")
+    clock.tick(25 * 3600)
+    store.pending({})
+    out = escalations(store)
+    assert len(out) == 1 and f"t-{asked['thread']}" in out[0]["text"]
+    assert {t["thread"] for t in store.threads(open_only=True)} <= {
+        t["thread"] for t in store.threads() if t["thread"] > asked["thread"]
+    }
+    assert done["thread"] not in {t["thread"] for t in store.threads(open_only=True)}
+
+
+def test_sweep_dry_run_changes_nothing_then_sweep_closes_without_escalating(world):
+    store, dirs, clock = world
+    done = post(store, dirs, "planner@acme", ORCH, "report", "done")
+    asked = post(store, dirs, "admin@personal", "docs@personal", text="q?")
+    clock.tick(25 * 3600)
+    dry = store.sweep(dry_run=True)
+    assert {t["thread"] for t in dry["threads"]} == {done["thread"], asked["thread"]}
+    assert store.threads(open_only=True)
+    store.sweep()
+    assert store.threads(open_only=True) == []
+    assert escalations(store) == []
+    assert store.show(asked["thread"])["log"]
+
+
+def test_operator_close_needs_a_reason_and_keeps_messages(world):
+    store, dirs, _ = world
+    asked = post(store, dirs, "admin@personal", "docs@personal")
+    with pytest.raises(MailboxError, match="reason"):
+        store.close_thread(asked["thread"], " ")
+    assert store.close_thread(asked["thread"], "stale")["closed"]
+    assert store.close_thread(asked["thread"], "again")["already"]
+    assert store.show(asked["thread"])["log"]
+    assert escalations(store) == []
+
+
+def test_owner_post_starts_the_task_and_requester_followup_does_not(world):
+    store, dirs, _ = world
+    sent = _task_request(store, dirs, "admin@personal", "docs@personal", "x")
+    post(store, dirs, "admin@personal", "docs@personal", text="ping", thread=sent["thread"])
+    assert _state(store, sent["task"]) == "requested"
+    post(store, dirs, "docs@personal", "admin@personal", text="on it", thread=sent["thread"])
+    assert _state(store, sent["task"]) == "in_progress"
+
+
+def test_idle_task_expires_and_a_message_resets_the_clock(tmp_path, homes):
+    store, dirs, clock = make_store(tmp_path, homes, {"defaults": {"hours": 2000}})
+    a = _task_request(store, dirs, "admin@personal", "docs@personal", "a")
+    clock.tick(10 * 86400)
+    post(store, dirs, "admin@personal", "docs@personal", text="still?", thread=a["thread"])
+    clock.tick(10 * 86400)
+    assert store.sweep(dry_run=True)["tasks"] == []
+    clock.tick(5 * 86400)
+    assert [t["task"] for t in store.sweep()["tasks"]] == [a["task"]]
+    assert _state(store, a["task"]) == "cancelled"
+
+
+def test_stale_ignores_a_finished_overdue_thread(world):
+    store, dirs, clock = world
+    post(store, dirs, "planner@acme", ORCH, "report", "done")
+    clock.tick(25 * 3600)
+    assert store.stale()["overdue_threads"] == []
+
+
+def test_sweep_idle_days_overrides_the_task_expiry(world):
+    store, dirs, clock = world
+    a = _task_request(store, dirs, "admin@personal", "docs@personal", "a")
+    clock.tick(3 * 86400)
+    assert store.sweep(dry_run=True)["tasks"] == []
+    assert [t["task"] for t in store.sweep(idle_days=1)["tasks"]] == [a["task"]]

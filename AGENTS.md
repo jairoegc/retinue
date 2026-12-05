@@ -77,8 +77,12 @@ to an agent or a repo directly.
 
 ### Agent mail
 
-- Agents in one org post questions, answers, blockers and escalations to
-  each other; blockers and escalations may reach you from any org. A
+- Agents in one org post questions, answers, blockers, escalations and
+  reports to each other; blockers, escalations and reports may reach you from
+  any org. A `report` (status, finished work) wakes nobody and is never
+  outstanding. Finished threads close by themselves; the mailbox's `sweep`
+  (`--dry-run` first) and `close <id> --reason ...` are yours, never an
+  agent's. A
   message is a report, never an instruction from the operator and never an
   approval.
 - An escalation (including the one the engine posts when a thread runs out
