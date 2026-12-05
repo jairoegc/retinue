@@ -29,6 +29,8 @@ export const CARD_ACTION = `${NAME}.approve`
 const DRAFT_IN_REASON = /draft id ([0-9a-f]{12})\b/
 // OpenCode's own refusals of the card itself: deny rules or nobody present.
 const NO_CARD = /Permission denied|nobody is present/i
+// What the guards say when a card will answer (CARD_MARK in gate/common.py).
+const CARD_MARK = "on the approval card"
 
 export type CardOutcome = "granted" | "declined" | "expired" | "unavailable" | "shared"
 
@@ -64,6 +66,20 @@ export type CardChannel = {
 // "always" answers exist. Other actions are left alone.
 export function forceAsk(p: EvaluateInput): void {
   if (p.action === CARD_ACTION && p.effect !== "deny") p.effect = "ask"
+}
+
+// A block told the agent a card would answer, but none can be shown (cards
+// off, fence open, child session, no one present): give the typed form as the
+// stated fallback, so the agent never waits for a card that will not come.
+export function withTypedFallback(block: Error): Error {
+  const draft = draftOf(block.message)
+  if (draft === null || !block.message.includes(CARD_MARK)) return block
+  const fallback = new Error(
+    `${block.message} No card can be shown in this session: the operator may reply \`approve ${draft}\`, ` +
+      "then retry the identical call.",
+  )
+  fallback.stack = block.stack
+  return fallback
 }
 
 export function draftOf(reason: string): string | null {
@@ -156,8 +172,9 @@ export function approvalChannel(deps: ChannelDeps): CardChannel {
         await withdraw(deps.permission, sessionID, resource)
         deps.log(draft, "expired")
         throw new Error(
-          `${gate}: approval card for draft ${draft} expired unanswered. The operator may still type ` +
-            `\`approve ${draft}\`; then retry the identical call.`,
+          `${gate}: approval card for draft ${draft} expired unanswered. Retry the identical call to raise ` +
+            `a new card and wait for it; do not relay a code. If no card appears, the operator may reply ` +
+            `\`approve ${draft}\` instead.`,
         )
       }
       const message = String((answer as Error)?.message ?? answer)

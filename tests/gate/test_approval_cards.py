@@ -98,3 +98,52 @@ def test_a_bad_argument_prints_usage():
         [sys.executable, str(SCRIPT)], capture_output=True, text=True, check=False
     )
     assert done.returncode == 2 and "Usage" in done.stderr
+
+
+# --[ block messages name the channel that will answer ]---------------------
+
+
+def _external_block(run_hook) -> str:
+    event = {
+        "tool_name": "mcp__claude_ai_Atlassian_Rovo__editJiraIssue",
+        "tool_input": {"issueIdOrKey": "TCK-1", "fields": {"summary": "x"}},
+    }
+    from gate_helpers import decision, reason
+
+    result = run_hook("guard_external_writes.py", event)
+    assert decision(result) == "deny"
+    return reason(result)
+
+
+def test_external_block_is_card_first_when_cards_are_on(
+    run_hook, instance_dir, sync_policy
+):
+    switch(instance_dir, True)
+    sync_policy()
+    text = _external_block(run_hook)
+    assert "draft id" in text
+    assert "on the approval card" in text
+    assert "reply `approve" not in text
+    assert "never ask for a typed code" in text
+
+
+def test_external_block_keeps_the_typed_form_when_cards_are_off(run_hook):
+    text = _external_block(run_hook)
+    assert "reply `approve " in text
+    assert "on the approval card" not in text
+
+
+def test_a_delegated_run_still_returns_a_draft_with_cards_on(
+    run_hook, instance_dir, sync_policy
+):
+    from gate_helpers import reason
+
+    switch(instance_dir, True)
+    sync_policy()
+    event = {
+        "tool_name": "mcp__claude_ai_Atlassian_Rovo__editJiraIssue",
+        "tool_input": {"issueIdOrKey": "TCK-1", "fields": {"summary": "x"}},
+    }
+    text = reason(run_hook("guard_external_writes.py", event, delegated=True))
+    assert "never write externally" in text
+    assert "approval card" not in text

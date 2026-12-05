@@ -25,6 +25,7 @@ import {
   type ChannelDeps,
   type EvaluateInput,
 } from "./approval_channel"
+import { withTypedFallback } from "./approval_channel"
 import { checkToolCall, GUARD_SCRIPTS, recordCardApproval, type GateConfig } from "./gate"
 import { setupCards } from "./plugin"
 
@@ -121,10 +122,10 @@ test("decline_and_cancel_refuse_and_record_nothing", async () => {
   expect(logged).toEqual([[DRAFT, "declined"]])
 })
 
-test("expiry_withdraws_the_card_and_keeps_typed_approve", async () => {
+test("expiry_withdraws_the_card_and_says_retry_for_a_new_card", async () => {
   const fake = fakePermission("never")
   const { d, recorded, logged } = deps(fake.permission, { ttlMs: 30 })
-  await expect(approvalChannel(d).offer(PUSH, BLOCK)).rejects.toThrow(`expired unanswered. The operator may still type \`approve ${DRAFT}\``)
+  await expect(approvalChannel(d).offer(PUSH, BLOCK)).rejects.toThrow(`expired unanswered. Retry the identical call to raise a new card`)
   expect(recorded).toEqual([])
   expect(logged).toEqual([[DRAFT, "expired"]])
   expect(fake.replies).toEqual([{ sessionID: "ses_root", requestID: "per_1", decision: "reject", message: "expired" }])
@@ -205,7 +206,7 @@ m=${JSON.stringify(marker)}
 if os.path.exists(m):
     os.remove(m)
 else:
-    print(json.dumps({"hookSpecificOutput":{"permissionDecision":"deny","permissionDecisionReason":"Warden: external write blocked, draft id ${DRAFT}. Ask."}}))
+    print(json.dumps({"hookSpecificOutput":{"permissionDecision":"deny","permissionDecisionReason":"Warden: external write blocked, draft id ${DRAFT}. They approve it on the approval card in their front-end."}}))
 `,
   )
   writeFileSync(
@@ -255,6 +256,8 @@ test("typed_approve_still_releases_with_cards_on", async () => {
 test("cards_off_is_todays_block", async () => {
   const engineDir = fakeEngine()
   await expect(checkToolCall({ engineDir, cwd: tmp }, PUSH)).rejects.toThrow(`draft id ${DRAFT}`)
+  // the guard promised a card; with none possible the agent gets the typed form
+  await expect(checkToolCall({ engineDir, cwd: tmp }, PUSH)).rejects.toThrow("No card can be shown in this session")
 })
 
 test("record_card_approval_takes_only_a_draft_id", async () => {
@@ -306,4 +309,27 @@ test("setup_without_a_permission_api_or_hook_keeps_cards_off", async () => {
   const broken: GateConfig = { engineDir: statusEngine(on) }
   await setupCards(setupCtx(fake.permission), broken)
   expect(broken.cards).toBeUndefined()
+})
+
+const CARD_BLOCK = new Error(
+  `Warden: external write blocked, draft id ${DRAFT}. Show the operator the full content; they approve it on the approval card in their front-end. Wait for it, then retry the identical call; never ask for a typed code.`,
+)
+
+test("expiry_names_the_typed_form_only_as_a_fallback", async () => {
+  const fake = fakePermission("never")
+  const { d } = deps(fake.permission, { ttlMs: 30 })
+  await expect(approvalChannel(d).offer(PUSH, BLOCK)).rejects.toThrow(`do not relay a code`)
+})
+
+test("a_card_first_block_gets_the_typed_form_when_no_card_can_show", () => {
+  const out = withTypedFallback(CARD_BLOCK)
+  expect(out.message).toContain(CARD_BLOCK.message)
+  expect(out.message).toContain(`No card can be shown in this session`)
+  expect(out.message).toContain(`\`approve ${DRAFT}\``)
+})
+
+test("a_typed_form_block_is_left_alone", () => {
+  expect(withTypedFallback(BLOCK)).toBe(BLOCK)
+  const delegated = new Error("Warden: delegated runs never write externally. Return this call to Chief as a draft.")
+  expect(withTypedFallback(delegated)).toBe(delegated)
 })

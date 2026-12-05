@@ -26,8 +26,10 @@ from functools import lru_cache
 from pathlib import Path
 
 from common import (
+    CARD_MARK,
     FILE_TOOLS,
     PolicyError,
+    cards_on,
     command_of,
     consume_approval,
     delegated,
@@ -237,8 +239,15 @@ def check_grants(event: dict) -> str | None:
         return None
     # The writer is known by its project dir, wherever the call ran.
     record_pending(approval_id, tool_name, "write", str(project_dir))
+    if cards_on(found):
+        return (
+            f"{gate}: write blocked, {problem}{unreadable} draft id {approval_id}: "
+            f"the operator approves this one write {CARD_MARK} in their "
+            "front-end. Wait for it, then retry the identical call; never ask "
+            "for a typed code."
+        )
     return (
-        f"{gate}: write blocked, {problem}{unreadable} Draft id {approval_id}: "
+        f"{gate}: write blocked, {problem}{unreadable} draft id {approval_id}: "
         f"the operator may reply `approve {approval_id}` for this one write, "
         "then retry the identical call."
     )

@@ -14,6 +14,16 @@ versions follow [Semantic Versioning](https://semver.org/).
   tasks expire after 14 days; an owner's post starts a `requested` task;
   operator-only `sweep` and `close` commands. Gate 0.3.0.
 
+### Changed
+
+- **Approval blocks are card-first** (`cards-first-approval-wording`): with
+  approval cards on, the guards' block message tells the agent the operator
+  answers on the card and never to ask for a typed code; the plugin adds the
+  typed `approve <id>` form only when no card can show. Expiry and decline
+  errors say to retry for a new card. Write-grant blocks now say `draft id`
+  in lower case, so the plugin finds the id and raises a card for them too.
+  Gate 0.3.1.
+
 ### Changed — BREAKING
 
 - **The engine ships no `admin` role** (dissolve-packs 1.10). The admin
