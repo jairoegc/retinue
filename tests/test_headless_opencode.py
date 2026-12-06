@@ -280,6 +280,26 @@ def test_prepare_account_creates_xdg_dirs_and_config_but_no_home(tmp_path):
     }
 
 
+def test_the_account_names_a_web_search_provider_only_when_opted_in(tmp_path):
+    # The server's own sessions can answer OpenCode's provider form.
+    off = prepare_account(tmp_path / "a", tmp_path, None, {})
+    on = prepare_account(tmp_path / "b", tmp_path, None, {}, (), "exa")
+
+    assert "websearch" not in json.loads(off.read_text())
+    assert json.loads(on.read_text())["websearch"] == {"provider": "exa"}
+
+
+def test_a_run_config_never_leaves_web_search_unset(tmp_path):
+    # With no provider OpenCode raises a "choose a provider" form that a
+    # headless run cancels, ending the whole run.
+    account, config = _account(tmp_path)
+    config.write_text(json.dumps({"provider": {}}))
+
+    path = write_run_config(account, config, [], {})
+
+    assert json.loads(path.read_text())["websearch"] is False
+
+
 def test_prepare_account_lists_plugin_only_when_given(tmp_path):
     plugin = tmp_path / "plug"
     config = prepare_account(tmp_path / "acc", tmp_path, plugin, {})

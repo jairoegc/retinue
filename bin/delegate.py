@@ -630,6 +630,7 @@ def _run_opencode_agent(
             OPENCODE_PLUGIN_DIR,
             provider_block,
             INSTANCE.shared_config(),
+            INSTANCE.opencode_websearch(),
         )
         logger.info(
             "Delegating to %s (opencode, model=%s, attempt %d/%d)",
@@ -690,21 +691,27 @@ def _run_opencode_agent(
                 result.text,
             )
             return f"{result_header(agent_name, result, resolution)}\n{result.text}"
-        failed.append(f"{ran_on}: {result.subtype}")
+        detail = failure_text(result)
+        summary = failure_summary(detail)
+        failed.append(
+            f"{ran_on}: {result.subtype}" + (f": {summary}" if summary else "")
+        )
         if result.subtype not in RETRYABLE_PROVIDER_FAILURES:
             raise DelegationError(
                 f"{agent_name} failed ({result.subtype}): {result.text}"
             )
-        detail = failure_text(result)
         verdict = classify_provider_error(detail)
         logger.info(
-            "%s failed on %s (%s); error class %s", agent_name, ran_on,
-            result.subtype, verdict,
+            "%s failed on %s (%s); error class %s; detail: %s", agent_name, ran_on,
+            result.subtype, verdict, summary or "none",
         )  # fmt: skip
+        hint = login_hint(detail, provider, agent["org"])
+        if hint:
+            logger.warning("%s: %s", agent_name, hint)
         if verdict == STOP:
             raise DelegationError(
                 f"{agent_name} failed on {ran_on} ({result.subtype}, no other "
-                f"provider would help): {detail}"
+                f"provider would help): {summary}"
             )
         if number < len(attempts):
             logger.warning(
@@ -744,6 +751,52 @@ def classify_provider_error(text: str) -> str:
     if _STOP_REQUEST.search(text) or 400 in codes:
         return STOP
     return UNKNOWN
+
+
+DETAIL_CHARS = 300
+_SECRET_TEXT = re.compile(
+    r"(sk-[A-Za-z0-9_-]{8,}|ghp_[A-Za-z0-9]{8,}|gh[os]_[A-Za-z0-9]{8,}|"
+    r"(?i:bearer)\s+[A-Za-z0-9._~+/=-]{8,}|"
+    r"(?i:(?:api[_-]?key|token|secret|password)[\"']?\s*[:=]\s*)[^\s,;\"']+)"
+)
+
+
+def failure_summary(detail: str, limit: int = DETAIL_CHARS) -> str:
+    """The first `limit` characters of a failure text, on one line, secrets masked.
+
+    Args:
+        detail: what `failure_text` returned.
+        limit: the most characters kept.
+    """
+    flat = " ".join(detail.split())
+    masked = _SECRET_TEXT.sub("[redacted]", flat)
+    return masked[:limit] + ("..." if len(masked) > limit else "")
+
+
+_LOGIN_TEXT = re.compile(
+    r"authentication fail|invalid api key|unauthori[sz]ed|model unavailable|"
+    r"not logged in|no credentials",
+    re.IGNORECASE,
+)
+
+
+def login_hint(detail: str, provider: str, org: str) -> str:
+    """One line naming the account to log in when the error reads like a login.
+
+    Args:
+        detail: what `failure_text` returned.
+        provider: the provider the run used.
+        org: the agent's organization.
+
+    Returns:
+        A hint, or "" when the text does not look like a missing login.
+    """
+    if provider == "subscription" or not _LOGIN_TEXT.search(detail):
+        return ""
+    return (
+        f"the {provider}-{org} account may have no valid login "
+        "(README, Account folders: the operator logs in per account)"
+    )
 
 
 def failure_text(result) -> str:

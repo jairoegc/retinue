@@ -379,6 +379,7 @@ def run_check_opencode(job_id: str, job: dict) -> str:
             OPENCODE_PLUGIN_DIR,
             agent_provider_block(roster, provider),
             INSTANCE.shared_config(),
+            INSTANCE.opencode_websearch(),
         )
         logger.info("Check %s runs on %s", job_id, ran_on)
         result = run_opencode(

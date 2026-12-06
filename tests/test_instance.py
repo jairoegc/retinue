@@ -29,13 +29,15 @@ def test_example_instance_loads():
     assert loaded.roster["agents"]
 
 
-def test_shared_config_defaults_to_none_and_refuses_paths():
+def test_shared_config_defaults_to_none_and_refuses_paths(monkeypatch):
     loaded = instance.load(EXAMPLE)
     assert loaded.shared_config() == ()
-    loaded.data = {**loaded.data, "shared_config": ["twg", "gh"]}
+    # `load` may hand back an instance other modules hold: never leave a bad
+    # value on it (monkeypatch restores `data` after the test).
+    monkeypatch.setattr(loaded, "data", {**loaded.data, "shared_config": ["twg", "gh"]})
     assert loaded.shared_config() == ("twg", "gh")
     for bad in (["../x"], ["opencode"], [""], "twg"):
-        loaded.data = {**loaded.data, "shared_config": bad}
+        monkeypatch.setattr(loaded, "data", {**loaded.data, "shared_config": bad})
         with pytest.raises(instance.InstanceError, match="shared_config"):
             loaded.shared_config()
 
@@ -734,3 +736,23 @@ def test_local_mcp_defaults_to_none_and_reads_the_operators_list(copy):
 def test_malformed_local_mcp_is_refused(copy, bad):
     with pytest.raises(instance.InstanceError, match="local_mcp"):
         local_instance(copy, bad)
+
+
+# --[ the web search provider ]-------------------------------------------------
+
+
+def test_web_search_is_off_by_default(copy):
+    set_opencode(copy, None)
+    assert instance.load(copy).opencode_websearch() is None
+
+
+def test_a_named_web_search_provider_is_read(copy):
+    set_opencode(copy, {"websearch": "exa"})
+    assert instance.load(copy).opencode_websearch() == "exa"
+
+
+@pytest.mark.parametrize("value", ["", 3, ["exa"]])
+def test_a_bad_web_search_provider_is_refused(copy, value):
+    set_opencode(copy, {"websearch": value})
+    with pytest.raises(instance.InstanceError, match="websearch"):
+        instance.load(copy)

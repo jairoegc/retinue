@@ -6,6 +6,16 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased] — toward 1.0.0
 
+### Fixed
+
+- **WebSearch ended every OpenCode run.** OpenCode's own web search needs a
+  provider; with none it raised a "Choose a web search provider" form that a
+  headless run cancels. Run configs now set `websearch: false`, and
+  `opencode.websearch` in instance.json (e.g. `"exa"`) opts in. The doctor
+  warns when an OpenCode agent lists WebSearch while it is off.
+- **Delegation failures say why.** The log line and the DelegationError carry
+  the first 300 characters of the run's error text, secrets masked.
+
 ### Added
 
 - **Scout research** (`scout-swarm`): `bin/scout.py` runs a breadth-research

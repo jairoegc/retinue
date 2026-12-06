@@ -529,6 +529,9 @@ def _validate_opencode(data: dict) -> None:
     declared = block.get("bin")
     if declared is not None and (not isinstance(declared, str) or not declared):
         raise InstanceError("opencode.bin must be a path")
+    search = block.get("websearch")
+    if search is not None and (not isinstance(search, str) or not search):
+        raise InstanceError("opencode.websearch must be a provider name")
 
 
 def _validate_scoped_clis(data: dict) -> None:
@@ -812,6 +815,15 @@ class Instance:
     # account wrapper, the unit installer). A machine may keep OpenCode only
     # under a versioned folder; naming it here beats a PATH symlink that an
     # upgrade quietly breaks.
+
+    def opencode_websearch(self) -> str | None:
+        """The web search provider OpenCode runs may use, None when off.
+
+        `opencode.websearch` in instance.json: "random", or a provider name
+        (exa, parallel, firecrawl, tavily, tinyfish). Off by default, since
+        the queries leave the machine for that service.
+        """
+        return (self.data.get("opencode") or {}).get("websearch")
 
     def opencode_bin(self) -> Path | None:
         """The OpenCode executable, or None when nothing resolves.

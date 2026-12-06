@@ -463,7 +463,7 @@ def test_subscription_agent_gets_the_claude_agent_default_block(env, monkeypatch
     seen = {}
     real = delegate.prepare_account
 
-    def spy(account, instance_root, plugin_dir, provider_block, shared_config=()):
+    def spy(account, instance_root, plugin_dir, provider_block, shared_config=(), websearch=None):
         seen["block"] = provider_block
         return real(account, instance_root, plugin_dir, provider_block)
 

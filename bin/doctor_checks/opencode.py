@@ -5,7 +5,7 @@ import oc_org_config
 import oc_service
 import session_spend
 
-from .core import AMBER, GREEN, RED, Context, Result
+from .core import AMBER, GREEN, RED, Context, Result, agents
 
 
 def _binary_line(shell_bin, unit_binary: str) -> Result:
@@ -31,6 +31,31 @@ def _binary_line(shell_bin, unit_binary: str) -> Result:
             fix=f"set `opencode.bin` in instance.json to {unit_binary}",
         )  # fmt: skip
     return Result("opencode", GREEN, f"binary {shell_bin}")
+
+
+def _websearch_lines(ctx: Context) -> list:
+    """Warn when an OpenCode agent lists WebSearch but no provider is set.
+
+    OpenCode's own web search needs a provider; with none, the engine turns
+    the tool off in every run, so the agent's WebSearch is silently absent.
+    """
+    if ctx.loaded.opencode_websearch():
+        return []
+    names = sorted(
+        agent_id
+        for agent_id, agent in agents(ctx).items()
+        if isinstance(agent, dict)
+        and agent.get("harness", "opencode") == "opencode"
+        and "WebSearch" in (agent.get("allowed_tools") or [])
+    )
+    if not names:
+        return []
+    return [Result(
+        "opencode", AMBER,
+        f"web search is off for OpenCode runs; WebSearch is listed by {', '.join(names)}",
+        fix="set `opencode.websearch` in instance.json (queries leave the machine "
+        "for that service), or fetch search pages with WebFetch",
+    )]  # fmt: skip
 
 
 def check_opencode(ctx: Context) -> list:
@@ -111,6 +136,7 @@ def check_opencode(ctx: Context) -> list:
         results.append(Result("opencode", GREEN, "spend recorded"))
 
     if ctx.loaded is not None:
+        results.extend(_websearch_lines(ctx))
         for org_root in oc_org_config.org_roots(
             ctx.loaded.roster, ctx.loaded.repo_root()
         ):

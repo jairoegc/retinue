@@ -266,3 +266,98 @@ def test_recruit_exits_non_zero_when_its_post_check_is_red(monkeypatch, repo):
     assert recruit.main([str(repo)]) == 1
     monkeypatch.setattr(recruit.doctor, "post_check", lambda areas, agent=None: 1)
     assert recruit.main([str(repo)]) == 0  # amber is reported, not fatal
+
+
+# --[ what a manifest recruit leaves behind ]------------------------------------
+
+
+def test_a_new_manifest_agent_gets_the_keys_the_roster_owns(repo):
+    roster = {"agents": {}, "org_providers": {"acme": ["local", "subscription"]}}
+    recruit.add_to_roster(
+        roster, repo, "acme", "", manifest_repo(repo, owns=["scratch"])
+    )
+    entry = roster["agents"]["vision-app@acme"]
+    assert entry["reads"] == []
+    assert entry["writes"] == [f"{recruit.home_path(repo)}/scratch"]
+    assert entry["provider"] == "subscription"
+    assert entry["providers"] == ["local", "subscription"]
+
+
+def test_an_org_without_a_provider_order_gets_no_providers_key(repo):
+    roster = {"agents": {}}
+    recruit.add_to_roster(roster, repo, "acme", "", manifest_repo(repo))
+    assert "providers" not in roster["agents"]["vision-app@acme"]
+
+
+@pytest.fixture
+def recruit_world(monkeypatch, tmp_path, repo, root):
+    from types import SimpleNamespace
+
+    home = tmp_path / "inst"
+    home.mkdir()
+    (home / "instance.json").write_text(json.dumps({"orgs": {}}))
+    roster_path = home / "roster.json"
+    roster_path.write_text(json.dumps({"agents": {}}))
+    monkeypatch.setattr(recruit, "INSTANCE_HOME", home)
+    monkeypatch.setattr(recruit, "ROSTER_PATH", roster_path)
+    monkeypatch.setattr(
+        recruit,
+        "INSTANCE",
+        SimpleNamespace(
+            repo_root=lambda: root,
+            service=lambda name: {"settings": str(tmp_path / "gate.json")},
+            catalog=recruit.INSTANCE.catalog,
+        ),
+    )
+    monkeypatch.setattr(recruit, "install_gate", lambda *a, **k: None)
+    monkeypatch.setattr(recruit.oc_org_config, "ensure", lambda *a: None)
+    monkeypatch.setattr(recruit.oc_org_config, "ensure_mirror", lambda *a: None)
+    monkeypatch.setattr(recruit, "finish_manifest_agent", lambda agent_id: None)
+    return SimpleNamespace(home=home, roster=roster_path, refreshed=[])
+
+
+def test_a_failed_policy_refresh_fails_the_recruit_naming_the_fix(
+    recruit_world, monkeypatch, repo
+):
+    import gate_policy
+
+    monkeypatch.setattr(gate_policy, "refresh", lambda home: False)
+    with pytest.raises(recruit.RecruitError, match="gate_policy.py write"):
+        recruit.recruit(repo, "", None, None)
+
+
+def test_the_policy_is_refreshed_after_the_roster_is_written(
+    recruit_world, monkeypatch, repo
+):
+    import gate_policy
+
+    seen = []
+    monkeypatch.setattr(
+        gate_policy,
+        "refresh",
+        lambda home: seen.append(json.loads(recruit_world.roster.read_text())) or True,
+    )
+    recruit.recruit(repo, "", None, None)
+    assert "vision-app@acme" in seen[0]["agents"]
+
+
+def test_onboarding_is_not_recorded_for_an_agent_repo(
+    recruit_world, monkeypatch, repo, caplog
+):
+    import gate_policy
+
+    monkeypatch.setattr(gate_policy, "refresh", lambda home: True)
+    manifest_repo(repo)
+    recruit.recruit(repo, "", "none", None)
+    data = json.loads((recruit_world.home / "instance.json").read_text())
+    assert data == {"orgs": {}}
+    assert "--onboarding ignored" in caplog.text
+
+
+def test_onboarding_is_recorded_for_a_developer_repo(recruit_world, monkeypatch, repo):
+    import gate_policy
+
+    monkeypatch.setattr(gate_policy, "refresh", lambda home: True)
+    recruit.recruit(repo, "", "none", None)
+    data = json.loads((recruit_world.home / "instance.json").read_text())
+    assert recruit.onboarding_status(data, "acme") == "none"
