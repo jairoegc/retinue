@@ -30,7 +30,7 @@ its session; see design D6.
 
 ## 6. Verify
 
-- [ ] 6.1 The full engine test suite and `openspec validate front-end-delivery --strict` pass
+- [x] 6.1 The full engine test suite and `openspec validate front-end-delivery --strict` pass
 - [ ] 6.2 Reinstall the server unit and, on the operator's word, close the leftover orchestrator session; none exists after two health ticks
 - [ ] 6.3 With a notification channel on, leave a harmless approval waiting; the phone gets one notification, and its link opens the front-end
 
