@@ -8,6 +8,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **`notify.approvals.*` covers every org.** A named org entry wins, so one
+  org can stay pointers-only after the wildcard opens the rest. The operator
+  approved ntfy bodies for every org (personal and internal) on 2026-12-09.
 - **`oc_auth.py --account <provider>` logs in delegation accounts.** It runs
   `opencode auth login` in each `<provider>-<org>` account whose org lists
   the provider (or the one `--org` names), with the same config a

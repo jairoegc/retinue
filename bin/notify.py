@@ -30,7 +30,9 @@
 #  GOTCHA   The engine records no default data class per org. The content
 #           rule uses `personal` for the org `agents` and `internal` for any
 #           other org (D3); an org that cannot be resolved gets pointers
-#           only. `secret` is never sent, whatever the approvals say.
+#           only. `notify.approvals.*` covers every org without its own
+#           entry; a named entry wins, so one org can stay pointers-only.
+#           `secret` is never sent, whatever the approvals say.
 #  GOTCHA   --link is kept only when it is under the OpenCode server's URL
 #           (oc_service.server_url()); anything else is dropped and the drop
 #           recorded, so a caller cannot point the Click elsewhere.
@@ -86,6 +88,8 @@ DEFAULT_PER_HOUR = 10
 DEFAULT_DEDUPE_MINUTES = 10
 SECRET_CLASS = "secret"
 PERSONAL_ORG = "agents"
+# An approvals entry under this name covers every org without its own.
+ANY_ORG = "*"
 STATUS_LINES = 20
 KIND_NAMES = {
     "check": "Check",
@@ -270,7 +274,11 @@ def body_allowed(settings: Settings, org: str | None, channel: str) -> bool:
     data_class = default_class(org)
     if data_class == SECRET_CLASS:
         return False
-    listed = (settings.approvals.get(org) or {}).get(channel) or []
+    # A named entry wins, so one org can be held back after `*` opens the
+    # rest; `*` is what covers an org added later (operator, 2026-12-09).
+    listed = (settings.approvals.get(org) or {}).get(channel)
+    if listed is None:
+        listed = (settings.approvals.get(ANY_ORG) or {}).get(channel)
     return isinstance(listed, list) and data_class in listed
 
 
@@ -293,7 +301,9 @@ def _under(link: str, base: str | None) -> bool:
 
 def front_end_address(data) -> str | None:
     """The front-end's address from the operator's `notify.front_end`, or None."""
-    block = (data.get("notify") or {}).get("front_end") if isinstance(data, dict) else None
+    block = (
+        (data.get("notify") or {}).get("front_end") if isinstance(data, dict) else None
+    )
     address = block.get("address") if isinstance(block, dict) else None
     if isinstance(address, str) and address.startswith(("http://", "https://")):
         return address.rstrip("/")
