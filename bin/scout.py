@@ -672,7 +672,11 @@ Fetch = Callable[[str], "str | None"]
 
 _TAGS = re.compile(r"<(script|style)\b.*?</\1>|<[^>]+>", re.DOTALL | re.IGNORECASE)
 _NAME_TAIL = re.compile(r"\s*(\(.*|[\u2013\u2014]\s.*|\s-\s.*)$")
-SUPPORT_SHARE = 0.25
+# Two claim words on the page is what a paraphrase shares with its source. A
+# share of the claim's words does not work: a long, detailed claim about a
+# real company scores lower than a short vague one, so it punishes the scouts'
+# best finds.
+MIN_CLAIM_HITS = 2
 
 
 def visible_text(page: str) -> str:
@@ -705,7 +709,8 @@ def supports(row: dict, page: str | None) -> bool:
     }
     if not words:
         return True
-    return sum(w in text for w in words) / len(words) >= SUPPORT_SHARE
+    hits = sum(w in text for w in words)
+    return hits >= min(MIN_CLAIM_HITS, len(words))
 
 
 def verify(rows: list, fetch: Fetch, rng: random.Random | None = None) -> list:

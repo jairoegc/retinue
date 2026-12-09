@@ -510,3 +510,23 @@ def test_a_scout_answer_that_is_not_findings_is_kept_raw(tmp_path):
     assert kept.read_text() == "not json at all"
     note = scout.read_status(tmp_path)["angles"]["chile"]
     assert note["state"] == "failed" and str(kept) in note["note"]
+
+
+def test_a_long_detailed_claim_is_not_punished_for_its_length():
+    # The real case: a page that names the company and shares two of its
+    # claim's words was marked unsupported when the test was a share.
+    row = {
+        "name": "Ruway",
+        "claims": [
+            "Integrator serving Argentina, Mexico, Colombia, Chile, Peru, "
+            + "Uruguay, Paraguay and Brazil with Unitree quadrupeds"
+        ],
+    }
+    page = "<p>Ruway: quadrupeds Unitree para inspeccion en Chile</p>"
+    assert scout.supports(row, page)
+
+
+def test_a_page_that_shares_one_claim_word_is_not_enough():
+    row = {"name": "Ruway", "claims": ["Unitree quadruped integrator in Chile"]}
+    page = "<p>Ruway - robots de todo tipo para tu empresa</p>"
+    assert not scout.supports(row, page)

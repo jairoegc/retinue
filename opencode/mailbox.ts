@@ -71,7 +71,8 @@ export type MailDeps = {
   session: MailSessions
   now?: () => number
   sleep?: (ms: number) => Promise<void>
-  // Opens a session for a recipient with no live one (spawn.ts openForMail).
+  // Opens a mail session: for a recipient with no live session taking part in
+  // the thread and no live mail session (spawn.ts openForMail; front-end-delivery D1).
   open?: (open: MailOpen) => Promise<{ session: string } | { reason: string }>
 }
 

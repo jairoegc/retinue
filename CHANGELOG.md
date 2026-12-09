@@ -51,6 +51,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Scout verifier accepts a paraphrase** (`scout-swarm` follow-up): a page
+  backs a row when it names the entity and shares two distinct claim words
+  with it. The earlier rule asked for a share of the claim's words, which
+  marked the scouts' longest and most detailed claims `unsupported` on a real
+  run.
 - **Approval blocks are card-first** (`cards-first-approval-wording`): with
   approval cards on, the guards' block message tells the agent the operator
   answers on the card and never to ask for a typed code; the plugin adds the

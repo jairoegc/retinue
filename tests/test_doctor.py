@@ -2032,12 +2032,22 @@ def test_active_server_with_a_recorded_session_is_green(world):
     assert worst(opencode_results(world)) == "green"
 
 
-def test_missing_session_is_amber_naming_ensure(world):
+def test_no_open_session_is_green_never_created(world):
+    # D4: the start-time session is gone, so its absence is not a fault.
+    write_session_state(world, session=None)
+    world["fake"].answers[OPENCODE_ACTIVE] = (0, "active")
+    world["fake"].answers[TAILSCALE_IP] = (0, "192.0.2.9")
+    results = opencode_results(world)
+    assert worst(results) == "green"
+    assert any("no session open" in r.evidence for r in results)
+
+
+def test_a_failed_health_record_is_amber_naming_the_journal(world):
     (world["ctx"].state_dir / doctor.oc_service.STATE_FILE.name).unlink()
     world["fake"].answers[OPENCODE_ACTIVE] = (0, "active")
     world["fake"].answers[TAILSCALE_IP] = (0, "192.0.2.9")
     amber = [r for r in opencode_results(world) if r.status == "amber"]
-    assert amber and "oc_service.py ensure" in amber[0].fix
+    assert amber and "retinue-health" in amber[0].fix
 
 
 def test_address_drift_is_red_naming_install(world):

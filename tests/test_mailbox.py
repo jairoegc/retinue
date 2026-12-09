@@ -84,6 +84,15 @@ def live(store, dirs, agent, session=None, updated=None):
     )
 
 
+def mail_session(store, session):
+    """Mark a session as one the engine opened for mail, so unrelated mail
+    wakes it (front-end-delivery D1). Tests of wake mechanics use it."""
+    store.db.execute(
+        "INSERT INTO deliveries (message, session, kind, at) VALUES (0, ?, 'open', 0)",
+        (session,),
+    )
+
+
 def escalations(store):
     return store.db.execute(
         "SELECT * FROM messages WHERE kind='escalation' AND sender=?",
@@ -385,6 +394,7 @@ def test_reported_tokens_close(tmp_path, homes):
 def test_spent_wakes_stop_waking_but_not_posting(tmp_path, homes):
     store, dirs, clock = make_store(tmp_path, homes, {"defaults": {"wakes": 1}})
     store.set_mode("d1", str(dirs["docs@personal"]), "accept")
+    mail_session(store, "d1")
     clock.tick()
     t = post(store, dirs, "admin@personal", "docs@personal", text="1")["thread"]
     assert len(store.pending({})["wakes"]) == 1
@@ -454,6 +464,7 @@ def test_pending_counts_per_session_and_wakes_once(world):
     store.set_mode("hold-1", str(dirs["docs@personal"]), "hold")
     store.set_mode("ref-1", str(dirs["docs@personal"]), "refuse")
     store.set_mode("acc-1", str(dirs["docs@personal"]), "accept")
+    mail_session(store, "acc-1")
     clock.tick()
     sent = post(store, dirs, "admin@personal", "docs@personal", text="need X")
     out = store.pending({})
@@ -474,6 +485,7 @@ def test_a_task_request_wake_names_the_task(world):
     # task-N to accept what it was sent.
     store, dirs, clock = world
     store.set_mode("acc-1", str(dirs["docs@personal"]), "accept")
+    mail_session(store, "acc-1")
     clock.tick()
     sent = post(store, dirs, "admin@personal", "docs@personal",
                 kind="task-request", text="need X")  # fmt: skip
@@ -502,6 +514,7 @@ def test_a_wake_names_the_sessions_t3code_thread(world):
 
     front_end._write_threads({"acc-1": "mcp:1"})
     store.set_mode("acc-1", str(dirs["docs@personal"]), "accept")
+    mail_session(store, "acc-1")
     clock.tick()
     post(store, dirs, "admin@personal", "docs@personal", text="need X")
     (wake,) = store.pending({})["wakes"]
@@ -518,6 +531,7 @@ def test_front_end_send_is_refused_without_a_front_end(world):
 def test_a_busy_session_is_woken_once_idle_and_only_if_still_unread(world):
     store, dirs, clock = world
     store.set_mode("acc", str(dirs["docs@personal"]), "accept")
+    mail_session(store, "acc")
     clock.tick()
     seen = {"session": "acc", "directory": str(dirs["docs@personal"])}
     busy = [{**seen, "updated": clock(), "busy": True}]
@@ -541,17 +555,68 @@ def test_a_busy_session_is_woken_once_idle_and_only_if_still_unread(world):
     assert store.pending({"live": idle})["wakes"] == []
 
 
-def test_one_wake_goes_to_the_most_recently_active_accept_session(world):
+def test_one_wake_goes_to_the_accept_session_taking_part(world):
+    # Spec "Two sessions of one agent": the less recently active session asked
+    # the question, so only it gets the answer's turn; all three see the count.
     store, dirs, clock = world
-    store.set_mode("old", str(dirs["docs@personal"]), "accept")
-    store.set_mode("new", str(dirs["docs@personal"]), "accept")
-    live(store, dirs, "docs@personal", "old", updated=clock() - 100)
-    live(store, dirs, "docs@personal", "new", updated=(clock() + 0.5) * 1000)
+    docs = "docs@personal"
+    store.set_mode("held", str(dirs[docs]), "hold")
+    store.set_mode("asker", str(dirs[docs]), "accept")
+    store.set_mode("other", str(dirs[docs]), "accept")
+    asked = post(store, dirs, docs, "admin@personal", text="q", session="asker")
+    live(store, dirs, docs, "held", updated=(clock() + 0.5) * 1000)
+    live(store, dirs, docs, "asker", updated=clock() - 100)
+    live(store, dirs, docs, "other", updated=(clock() + 0.5) * 1000)
     clock.tick()
-    post(store, dirs, "admin@personal", "docs@personal")
-    wakes = store.pending({})["wakes"]
-    assert [w["session"] for w in wakes] == ["new"]
+    post(store, dirs, "admin@personal", None, "answer", "a", answers=asked["message"])
+    out = store.pending({})
+    assert [w["session"] for w in out["wakes"]] == ["asker"]
+    counted = {e["session"] for e in out["entries"] if e["value"]}
+    assert counted == {"held", "asker", "other"}
+    assert [o for o in out["opens"] if o["agent"] == docs] == []
 
+
+def test_unrelated_mail_opens_one_mail_session_and_skips_the_topic_thread(world):
+    # Spec "Mail while the operator works on something else" and "A burst of
+    # unrelated mail": five threads, one open, no turn in the topic session.
+    store, dirs, clock = world
+    docs = "docs@personal"
+    store.set_mode("topic", str(dirs[docs]), "accept")
+    clock.tick()
+    sent = [post(store, dirs, "admin@personal", docs, text=f"q{i}") for i in range(5)]
+    out = store.pending({})
+    assert out["wakes"] == []
+    assert [o["agent"] for o in out["opens"]] == [docs]
+    store.opened({"message": out["opens"][0]["message"], "session": "mail-1"})
+    clock.tick()
+    wakes = store.pending({})["wakes"]
+    assert {w["session"] for w in wakes} == {"mail-1"}
+    assert {w["message"] for w in wakes} == {m["message"] for m in sent[1:]}
+
+
+def test_only_held_sessions_open_nothing(world):
+    store, dirs, clock = world
+    docs = "docs@personal"
+    store.set_mode("held", str(dirs[docs]), "hold")
+    clock.tick()
+    post(store, dirs, "admin@personal", docs, text="q")
+    out = store.pending({})
+    assert out["wakes"] == [] and out["opens"] == []
+    assert "1 unread" in next(e for e in out["entries"] if e["session"] == "held")["value"]
+
+
+def test_a_held_session_taking_part_keeps_the_mail_to_itself(world):
+    store, dirs, clock = world
+    docs = "docs@personal"
+    store.set_mode("held", str(dirs[docs]), "hold")
+    store.set_mode("acc", str(dirs[docs]), "accept")
+    mail_session(store, "acc")
+    asked = post(store, dirs, docs, "admin@personal", text="q", session="held")
+    clock.tick()
+    post(store, dirs, "admin@personal", None, "answer", "a", answers=asked["message"])
+    out = store.pending({})
+    assert out["wakes"] == []
+    assert [o for o in out["opens"] if o["agent"] == docs] == []
 
 def test_headless_answers_wake_and_older_mail_never_wakes(world):
     store, dirs, clock = world
@@ -559,9 +624,11 @@ def test_headless_answers_wake_and_older_mail_never_wakes(world):
     clock.tick()
     store.set_mode("acc", str(dirs["docs@personal"]), "accept")
     clock.tick()
-    asked = post(store, dirs, "docs@personal", "admin@personal", text="q")
+    # Asked from the live session: the answer wakes the session that asked.
+    asked = post(store, dirs, "docs@personal", "admin@personal", text="q", session="acc")
     clock.tick()
     store.set_mode("adm", str(dirs["admin@personal"]), "accept")
+    mail_session(store, "adm")
     clock.tick()
     post(store, dirs, "admin@personal", ORCH, "blocker", "headless", run="r1")
     post(store, dirs, "docs@personal", "admin@personal", text="q2")
@@ -592,6 +659,7 @@ def test_stale_sessions_are_not_live(world):
 def test_a_session_the_plugin_stopped_listing_is_not_live(world):
     store, dirs, clock = world
     store.set_mode("acc", str(dirs["docs@personal"]), "accept")
+    mail_session(store, "acc")
     clock.tick(mailbox.SEEN_SECONDS + 1)
     assert post(store, dirs, "admin@personal", "docs@personal")["held"] is True
     live(store, dirs, "docs@personal", "acc")
@@ -618,6 +686,7 @@ def test_wait_poll_returns_the_next_message_for_the_waiter(world):
 def test_show_lists_every_state(world):
     store, dirs, clock = world
     store.set_mode("acc", str(dirs["docs@personal"]), "accept")
+    mail_session(store, "acc")
     clock.tick()
     asked = post(store, dirs, "admin@personal", "docs@personal", text="q")
     wake = store.pending({})["wakes"][0]
@@ -847,6 +916,7 @@ def test_every_view_of_a_task_request_names_its_task(world):
     log = store.show(first["thread"])["log"]
     assert [m.get("task") for m in log] == [f"task-{first['task']}", f"task-{second['task']}"]
     store.set_mode("acc-1", str(dirs["docs@personal"]), "accept")
+    mail_session(store, "acc-1")
     clock.tick()
     third = post(store, dirs, "admin@personal", "docs@personal",
                  kind="task-request", text="three", thread=first["thread"])  # fmt: skip
@@ -1372,6 +1442,7 @@ def test_an_old_store_flips_unchosen_hold_once(tmp_path, homes, capsys):
 def test_a_new_session_defaults_to_accept(world):
     store, dirs, clock = world
     live(store, dirs, "docs@personal", "d1")
+    mail_session(store, "d1")
     clock.tick()
     post(store, dirs, "admin@personal", "docs@personal", text="hi")
     assert [w["session"] for w in store.pending({})["wakes"]] == ["d1"]
@@ -1502,6 +1573,7 @@ def test_a_refused_open_is_recorded_and_gives_the_wake_back(world):
 def test_an_open_after_the_wakes_ran_out_closes_and_escalates(tmp_path, homes):
     store, dirs, _ = make_store(tmp_path, homes, {"defaults": {"wakes": 1}})
     store.set_mode("d1", str(dirs["docs@personal"]), "accept")
+    mail_session(store, "d1")
     first = post(store, dirs, "admin@personal", "docs@personal", text="one")
     assert len(store.pending({})["wakes"]) == 1
     store.clock.tick(mailbox.LIVE_SECONDS + mailbox.SEEN_SECONDS + 1)
