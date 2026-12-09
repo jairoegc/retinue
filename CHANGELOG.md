@@ -13,6 +13,10 @@ versions follow [Semantic Versioning](https://semver.org/).
   the provider (or the one `--org` names), with the same config a
   delegation writes. A login-looking delegation failure now names this
   command.
+- **Each login runs a private server (`--standalone`).** OpenCode's managed
+  service takes the fixed port 49374 whatever the account, so the second
+  account's login found the first account's service there and exited 1.
+  One command now covers every org.
 
 ### Fixed
 

@@ -19,6 +19,10 @@
 #           capture, so the terminal stays attached to the prompt. With
 #           several accounts each login is a child with the terminal
 #           inherited, never captured.
+#  GOTCHA   Every login runs --standalone. OpenCode's managed service takes
+#           one fixed port (49374) whatever the XDG dirs, so the second
+#           account's login finds the first account's service on it and
+#           exits 1. A private server gives each login its own.
 # ----------------------------------------------------------------------------
 """Usage: python3 bin/oc_auth.py [--root DIR] [--opencode-bin PATH] <args>
 
@@ -77,10 +81,22 @@ def build_invocation(
 
     Returns:
         (argv, env). The env holds the account's XDG dirs and nothing
-        inherited besides HOME and PATH.
+        inherited besides HOME and PATH; argv asks for a private server
+        unless the caller already named a server.
     """
     env = opencode_env(account, config_file, base_env)
-    return [opencode_bin, *args], env
+    return [opencode_bin, *private_server(args)], env
+
+
+def private_server(args: list[str]) -> list[str]:
+    """Return args that run a private server instead of the managed one.
+
+    An explicit `--server` (another server URL) is left alone, so a login
+    can still target a server the operator names.
+    """
+    if any(a == "--standalone" or a.startswith("--server") for a in args):
+        return list(args)
+    return ["--standalone", *args]
 
 
 def refusal(args: list[str]) -> str | None:
