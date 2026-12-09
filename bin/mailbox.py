@@ -61,6 +61,8 @@ NO_ROOT = Path("/nonexistent/retinue-no-repo-root")
 # Kept equal to bin/gate_policy.py MAILBOX_FILE by a test: the guard must not
 # import this module.
 MAILBOX_FILE = product.state_dir() / "mailbox.sqlite3"
+# The gate's waiting drafts and card log (front-end-delivery D7): read only.
+APPROVAL_WAIT_SECONDS = 120
 
 KINDS = ("question", "answer", "blocker", "escalation", "report", "task-request")
 HEADLESS_KINDS = ("answer", "blocker", "escalation", "report")
@@ -342,6 +344,9 @@ CREATE TABLE IF NOT EXISTS threads (
     messages INTEGER DEFAULT 0, wakes INTEGER DEFAULT 0, tokens INTEGER DEFAULT 0,
     about INTEGER
 );
+CREATE TABLE IF NOT EXISTS approval_notices (
+    draft TEXT PRIMARY KEY, at REAL
+);
 CREATE TABLE IF NOT EXISTS participants (
     thread INTEGER, agent TEXT, PRIMARY KEY (thread, agent)
 );
@@ -457,6 +462,9 @@ class Store:
         self.clock = clock
         self.notifier = notifier
         self._outbox: list = []
+        # The gate's state folder, for waiting approvals (D7). None (tests,
+        # the doctor) skips them; main() passes the real one.
+        self.gate_state: Path | None = None
 
     @classmethod
     def read_only(cls, path: Path, actors: "Actors | None" = None) -> "Store":
@@ -474,6 +482,7 @@ class Store:
         store.clock = time.time
         store.notifier = None
         store._outbox = []
+        store.gate_state = None
         return store
 
     def close(self) -> None:
@@ -1276,8 +1285,62 @@ class Store:
             self.db.execute("ROLLBACK")
             raise
 
+    # ---- waiting approvals (front-end-delivery D7) ----
+
+    def _answered_drafts(self) -> set:
+        """Drafts with any outcome in the gate's card log."""
+        try:
+            lines = (self.gate_state / "approval-cards.jsonl").read_text().splitlines()
+        except OSError:
+            return set()
+        drafts = set()
+        for line in lines:
+            try:
+                drafts.add(str(json.loads(line)["draft"]))
+            except (ValueError, KeyError, TypeError):
+                continue
+        return drafts
+
+    def _waiting_approvals_locked(self, now: float) -> None:
+        """Notify once, at `action`, for each draft waiting over two minutes
+        with no card outcome. Pointers only: draft id, target kind, agent;
+        never the command. Never raises: a gate file it cannot read is
+        skipped."""
+        if self.gate_state is None:
+            return
+        folder = self.gate_state / "pending"
+        try:
+            records = sorted(folder.glob("*.json")) if folder.is_dir() else []
+        except OSError:
+            return
+        answered = None
+        for path in records:
+            draft = path.stem
+            try:
+                record = json.loads(path.read_text())
+                at = float(record["at"])
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+            if now - at < APPROVAL_WAIT_SECONDS:
+                continue
+            if self.db.execute(
+                "SELECT 1 FROM approval_notices WHERE draft=?", (draft,)
+            ).fetchone():
+                continue
+            if answered is None:
+                answered = self._answered_drafts()
+            if draft in answered:
+                continue
+            self.db.execute(
+                "INSERT INTO approval_notices (draft, at) VALUES (?,?)", (draft, now)
+            )
+            agent = self.actors.agent_of(record.get("cwd")) or ""
+            target = str(record.get("target") or "")
+            self._outbox.append(("action", "approval", draft, agent, target))
+
     def _pending_locked(self, request: dict) -> dict:
         self.report_live(request.get("live") or [])
+        self._waiting_approvals_locked(self.clock())
         # The tick closes what should be closed (deadline, settled) and
         # expires idle tasks, before anything is shown or woken.
         self._settle_locked(escalate=True)
@@ -1981,7 +2044,7 @@ API_OPS = {
 
 
 def notify_operator(
-    level: str, kind: str, thread: int, agent: str, verdict: str = ""
+    level: str, kind: str, thread: "int | str", agent: str, verdict: str = ""
 ) -> str:
     """Tell the operator a blocker or an escalation reached the orchestrator.
 
@@ -1993,8 +2056,10 @@ def notify_operator(
     try:
         import notify
 
+        # A thread is a number; a waiting approval passes its draft id (D7).
+        pointer = thread if isinstance(thread, str) else f"t-{thread}"
         return notify.spawn_send(
-            level, kind=kind, id=f"t-{thread}", agent=agent, verdict=verdict
+            level, kind=kind, id=pointer, agent=agent, verdict=verdict
         )
     except Exception as exc:  # noqa: BLE001 - the message is stored either way
         return f"not started: {type(exc).__name__}"
@@ -2079,6 +2144,7 @@ def main(argv: list | None = None) -> int:
         print(json.dumps({"error": f"instance unreadable: {exc}"}))
         return 1
     store = Store(MAILBOX_FILE, actors, notifier=notify_operator)
+    store.gate_state = product.state_dir()
     try:
         if args.command == "api":
             try:

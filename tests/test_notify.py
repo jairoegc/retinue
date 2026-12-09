@@ -803,6 +803,69 @@ def test_a_link_template_pointing_elsewhere_is_dropped():
     assert notify.session_link(data, SERVER, "ses_1") == ""
 
 
+FRONT = "http://100.64.0.1:3773"
+FRONT_DATA = {"notify": {"front_end": {"address": FRONT + "/", "environment": "env 1"}}}
+
+
+def test_a_known_thread_links_to_the_front_end_thread(monkeypatch):
+    import front_end
+
+    monkeypatch.setattr(front_end, "thread_of", lambda s: {"ses_1": "mcp:ab-12"}.get(s))
+    link = notify.session_link(FRONT_DATA, SERVER, "ses_1")
+    assert link == f"{FRONT}/env%201/mcp%3Aab-12"
+    assert notify.link_ok(link, SERVER, FRONT_DATA)
+
+
+def test_an_unknown_thread_links_to_the_front_end(monkeypatch):
+    import front_end
+
+    monkeypatch.setattr(front_end, "thread_of", lambda s: None)
+    assert notify.session_link(FRONT_DATA, SERVER, "ses_2") == FRONT
+    # The front-end wins over the template, and needs no server.
+    data = {"notify": {**FRONT_DATA["notify"], "link": "{server}/session/{session}"}}
+    assert notify.session_link(data, None, "ses_2") == FRONT
+
+
+def test_a_link_to_another_host_is_dropped_with_a_front_end_set(world, http):
+    ctx = world.make({"channels": {"ntfy": ntfy_block(http)}, **FRONT_DATA["notify"]})
+    send(ctx, "--level", "info", "--link", f"{FRONT}.evil.test/x")
+    assert "Click" not in http.requests[0][1]
+    assert world.out[0].startswith("link dropped")
+    ctx = world.make({"channels": {"ntfy": ntfy_block(http)}, **FRONT_DATA["notify"]})
+    send(ctx, "--level", "info", "--kind", "check", "--link", f"{FRONT}/env/mcp%3Ax")
+    assert http.requests[1][1]["Click"] == f"{FRONT}/env/mcp%3Ax"
+
+
+def test_a_devtask_notification_links_to_its_session_thread(world, http, monkeypatch):
+    import front_end
+
+    monkeypatch.setattr(front_end, "thread_of", lambda s: {"ses_9": "mcp:t9"}.get(s))
+    ctx = world.make({"channels": {"ntfy": ntfy_block(http)}, **FRONT_DATA["notify"]})
+    registry = notify.state_paths.state_path(ctx.home, notify.DEVTASKS)
+    registry.parent.mkdir(parents=True, exist_ok=True)
+    registry.write_text(json.dumps({"T-1": {"session_id": "ses_9"}, "T-2": {}}))
+    send(ctx, "--level", "info", "--kind", "devtask", "--id", "T-1", "--verdict", "done")
+    assert http.requests[0][1]["Click"] == f"{FRONT}/env%201/mcp%3At9"
+    # A task with no session, or an unknown one, sends with no link.
+    send(ctx, "--level", "info", "--kind", "devtask", "--id", "T-2", "--verdict", "done")
+    send(ctx, "--level", "info", "--kind", "devtask", "--id", "T-3", "--verdict", "done")
+    assert all("Click" not in r[1] for r in http.requests[1:])
+    assert len(http.requests) == 3
+
+
+def test_a_missing_devtask_registry_gives_no_session(tmp_path):
+    assert notify.devtask_session(tmp_path, "T-1") == ""
+
+
+@pytest.mark.parametrize(
+    "front",
+    [{"address": "ftp://x"}, {"address": 3}, "http://x", {"address": "http://x", "environment": 1}],
+)
+def test_a_bad_front_end_block_is_refused(front):
+    with pytest.raises(notify.NotifyError, match="front_end"):
+        notify.read_settings({"notify": {"front_end": front}})
+
+
 def test_engine_notify_sends_in_process_and_summarizes(world, http):
     ctx = world.make({"channels": {"ntfy": ntfy_block(http)}})
     outcome = REAL_NOTIFY("action", kind="check", id="j-1", verdict="NOTIFY", ctx=ctx)

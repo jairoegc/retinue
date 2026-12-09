@@ -134,6 +134,64 @@ def test_one_thread_closed_by_a_tick_keeps_its_own_escalation(mail):
     assert [c[4] for c in calls] == [f"t-{t}-closed"]
 
 
+def _gate(tmp_path, store, dirs, drafts, outcomes=()):
+    """A fake gate state folder: pending records `{draft: age}` and card log
+    outcomes `{draft: outcome}` (front-end-delivery D7)."""
+    import json
+
+    gate = tmp_path / "gate"
+    (gate / "pending").mkdir(parents=True, exist_ok=True)
+    for draft, age in drafts.items():
+        record = {"cwd": str(dirs["planner@acme"]), "tool": "Bash",
+                  "target": "github", "at": store.clock() - age}  # fmt: skip
+        (gate / "pending" / f"{draft}.json").write_text(json.dumps(record))
+    with open(gate / "approval-cards.jsonl", "a") as log:
+        for draft, outcome in dict(outcomes).items():
+            log.write(json.dumps({"at": store.clock(), "draft": draft, "outcome": outcome}) + "\n")
+    store.gate_state = gate
+
+
+def test_an_approval_waiting_two_minutes_notifies_once(tmp_path, mail):
+    make, dirs, calls = mail
+    store = make()
+    _gate(tmp_path, store, dirs, {"ab12": 130})
+    store.pending({})
+    assert calls == [("action", "approval", "ab12", "planner@acme", "github")]
+    store.clock.now += 60
+    store.pending({})
+    assert len(calls) == 1
+
+
+def test_a_granted_or_declined_approval_never_notifies(tmp_path, mail):
+    make, dirs, calls = mail
+    store = make()
+    _gate(tmp_path, store, dirs, {"g1": 300, "d1": 300}, {"g1": "granted", "d1": "declined"})
+    store.pending({})
+    assert calls == []
+
+
+def test_an_approval_under_two_minutes_waits(tmp_path, mail):
+    make, dirs, calls = mail
+    store = make()
+    _gate(tmp_path, store, dirs, {"w1": 60})
+    store.pending({})
+    assert calls == []
+    store.clock.now += 61
+    store.pending({})
+    assert [c[2] for c in calls] == ["w1"]
+
+
+def test_no_gate_folder_or_a_bad_record_is_skipped(tmp_path, mail):
+    make, dirs, calls = mail
+    store = make()
+    store.gate_state = tmp_path / "nowhere"
+    store.pending({})
+    _gate(tmp_path, store, dirs, {})
+    (tmp_path / "gate" / "pending" / "bad.json").write_text("{not json")
+    store.pending({})
+    assert calls == []
+
+
 def test_a_failing_notifier_never_loses_the_message(mail):
     make, dirs, _ = mail
 
@@ -158,3 +216,6 @@ def test_notify_operator_starts_the_notifier_detached(notified):
             "verdict": "",
         }
     ]
+    notified.clear()
+    mailbox.notify_operator("action", "approval", "ab12", "planner@acme", "github")
+    assert notified[0]["id"] == "ab12" and notified[0]["verdict"] == "github"

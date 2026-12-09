@@ -24,9 +24,9 @@
 
 ## 5. Notifications
 
-- [ ] 5.1 Read `notify.front_end` and build thread links (D5); tests cover a known thread, an unknown one, an encoded id and a link to another host
-- [ ] 5.2 Find a dev task's session by its task id; a test shows its closing notification links to its thread
-- [ ] 5.3 Notify once for an approval waiting over two minutes (D7); tests cover granted, declined, waiting and already notified
+- [x] 5.1 Read `notify.front_end` and build thread links (D5); tests cover a known thread, an unknown one, an encoded id and a link to another host
+- [x] 5.2 Find a dev task's session by its task id; a test shows its closing notification links to its thread
+- [x] 5.3 Notify once for an approval waiting over two minutes (D7); tests cover granted, declined, waiting and already notified
 
 ## 6. Verify
 
