@@ -1336,7 +1336,15 @@ class Store:
             )
             agent = self.actors.agent_of(record.get("cwd")) or ""
             target = str(record.get("target") or "")
-            self._outbox.append(("action", "approval", draft, agent, target))
+            # The pending record carries the folder, not the session: the
+            # newest session seen there is the one waiting on the card.
+            row = self.db.execute(
+                "SELECT id FROM sessions WHERE directory=?"
+                " ORDER BY active_at DESC LIMIT 1",
+                (str(record.get("cwd") or ""),),
+            ).fetchone()
+            session = str(row["id"]) if row else ""
+            self._outbox.append(("action", "approval", draft, agent, target, session))
 
     def _pending_locked(self, request: dict) -> dict:
         self.report_live(request.get("live") or [])
@@ -2044,7 +2052,12 @@ API_OPS = {
 
 
 def notify_operator(
-    level: str, kind: str, thread: "int | str", agent: str, verdict: str = ""
+    level: str,
+    kind: str,
+    thread: "int | str",
+    agent: str,
+    verdict: str = "",
+    session: str = "",
 ) -> str:
     """Tell the operator a blocker or an escalation reached the orchestrator.
 
@@ -2058,8 +2071,15 @@ def notify_operator(
 
         # A thread is a number; a waiting approval passes its draft id (D7).
         pointer = thread if isinstance(thread, str) else f"t-{thread}"
+        link = ""
+        if session:
+            try:
+                link = notify.session_link(notify.make_context().data, None, session)
+            except Exception:  # noqa: BLE001 - no link beats no notice
+                link = ""
+        extra = {"link": link} if link else {}
         return notify.spawn_send(
-            level, kind=kind, id=pointer, agent=agent, verdict=verdict
+            level, kind=kind, id=pointer, agent=agent, verdict=verdict, **extra
         )
     except Exception as exc:  # noqa: BLE001 - the message is stored either way
         return f"not started: {type(exc).__name__}"

@@ -156,10 +156,19 @@ def test_an_approval_waiting_two_minutes_notifies_once(tmp_path, mail):
     store = make()
     _gate(tmp_path, store, dirs, {"ab12": 130})
     store.pending({})
-    assert calls == [("action", "approval", "ab12", "planner@acme", "github")]
+    assert calls == [("action", "approval", "ab12", "planner@acme", "github", "")]
     store.clock.now += 60
     store.pending({})
     assert len(calls) == 1
+
+
+def test_an_approval_notice_carries_the_session_seen_in_that_folder(tmp_path, mail):
+    make, dirs, calls = mail
+    store = make()
+    store.report_live([{"session": "ses_live", "directory": str(dirs["planner@acme"])}])
+    _gate(tmp_path, store, dirs, {"ab12": 130})
+    store.pending({})
+    assert calls[0][5] == "ses_live"
 
 
 def test_a_granted_or_declined_approval_never_notifies(tmp_path, mail):
