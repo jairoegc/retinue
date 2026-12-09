@@ -505,6 +505,21 @@ def test_secret_class_is_never_approved(monkeypatch):
     assert not notify.body_allowed(settings, "agents", "ntfy")
 
 
+def test_a_star_approval_covers_every_org():
+    settings = notify.Settings({}, {"*": {"ntfy": ["personal", "internal"]}}, 10, 10)
+    assert notify.body_allowed(settings, "agents", "ntfy")
+    assert notify.body_allowed(settings, "acme", "ntfy")
+    assert not notify.body_allowed(settings, "acme", "email")
+
+
+def test_a_named_org_overrides_the_star_approval():
+    settings = notify.Settings(
+        {}, {"*": {"ntfy": ["personal", "internal"]}, "acme": {"ntfy": []}}, 10, 10
+    )
+    assert notify.body_allowed(settings, "agents", "ntfy")
+    assert not notify.body_allowed(settings, "acme", "ntfy")
+
+
 def test_control_characters_are_stripped_and_the_title_capped():
     assert notify.clean("a\x1b[31mb\nc\u202ed", 80) == "a[31mb cd"
     assert len(notify.clean("t" * 200, notify.TITLE_MAX)) == notify.TITLE_MAX
@@ -844,11 +859,17 @@ def test_a_devtask_notification_links_to_its_session_thread(world, http, monkeyp
     registry = notify.state_paths.state_path(ctx.home, notify.DEVTASKS)
     registry.parent.mkdir(parents=True, exist_ok=True)
     registry.write_text(json.dumps({"T-1": {"session_id": "ses_9"}, "T-2": {}}))
-    send(ctx, "--level", "info", "--kind", "devtask", "--id", "T-1", "--verdict", "done")
+    send(
+        ctx, "--level", "info", "--kind", "devtask", "--id", "T-1", "--verdict", "done"
+    )
     assert http.requests[0][1]["Click"] == f"{FRONT}/env%201/mcp%3At9"
     # A task with no session, or an unknown one, sends with no link.
-    send(ctx, "--level", "info", "--kind", "devtask", "--id", "T-2", "--verdict", "done")
-    send(ctx, "--level", "info", "--kind", "devtask", "--id", "T-3", "--verdict", "done")
+    send(
+        ctx, "--level", "info", "--kind", "devtask", "--id", "T-2", "--verdict", "done"
+    )
+    send(
+        ctx, "--level", "info", "--kind", "devtask", "--id", "T-3", "--verdict", "done"
+    )
     assert all("Click" not in r[1] for r in http.requests[1:])
     assert len(http.requests) == 3
 
@@ -859,7 +880,12 @@ def test_a_missing_devtask_registry_gives_no_session(tmp_path):
 
 @pytest.mark.parametrize(
     "front",
-    [{"address": "ftp://x"}, {"address": 3}, "http://x", {"address": "http://x", "environment": 1}],
+    [
+        {"address": "ftp://x"},
+        {"address": 3},
+        "http://x",
+        {"address": "http://x", "environment": 1},
+    ],
 )
 def test_a_bad_front_end_block_is_refused(front):
     with pytest.raises(notify.NotifyError, match="front_end"):
