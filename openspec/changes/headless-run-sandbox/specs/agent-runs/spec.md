@@ -47,5 +47,9 @@ The gate canary for a sandboxed run SHALL run through the same sandbox as
 the run.
 
 #### Scenario: Canary sees the run's mounts
-- **WHEN** the sandbox hides the gate's policy file by mistake
+- **WHEN** the sandbox hides the gate's code by mistake
 - **THEN** the canary reports the gate not live and the run does not start
+
+#### Scenario: Hidden policy still fails closed
+- **WHEN** the sandbox hides the gate's policy file
+- **THEN** the gate still denies the canary's push, so the canary reports live and the run's external writes stay denied
