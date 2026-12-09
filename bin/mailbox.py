@@ -61,6 +61,8 @@ NO_ROOT = Path("/nonexistent/retinue-no-repo-root")
 # Kept equal to bin/gate_policy.py MAILBOX_FILE by a test: the guard must not
 # import this module.
 MAILBOX_FILE = product.state_dir() / "mailbox.sqlite3"
+# The gate's waiting drafts and card log (front-end-delivery D7): read only.
+APPROVAL_WAIT_SECONDS = 120
 
 KINDS = ("question", "answer", "blocker", "escalation", "report", "task-request")
 HEADLESS_KINDS = ("answer", "blocker", "escalation", "report")
@@ -342,6 +344,9 @@ CREATE TABLE IF NOT EXISTS threads (
     messages INTEGER DEFAULT 0, wakes INTEGER DEFAULT 0, tokens INTEGER DEFAULT 0,
     about INTEGER
 );
+CREATE TABLE IF NOT EXISTS approval_notices (
+    draft TEXT PRIMARY KEY, at REAL
+);
 CREATE TABLE IF NOT EXISTS participants (
     thread INTEGER, agent TEXT, PRIMARY KEY (thread, agent)
 );
@@ -457,6 +462,9 @@ class Store:
         self.clock = clock
         self.notifier = notifier
         self._outbox: list = []
+        # The gate's state folder, for waiting approvals (D7). None (tests,
+        # the doctor) skips them; main() passes the real one.
+        self.gate_state: Path | None = None
 
     @classmethod
     def read_only(cls, path: Path, actors: "Actors | None" = None) -> "Store":
@@ -474,6 +482,7 @@ class Store:
         store.clock = time.time
         store.notifier = None
         store._outbox = []
+        store.gate_state = None
         return store
 
     def close(self) -> None:
@@ -635,22 +644,43 @@ class Store:
         still outstanding in the thread (a finished thread closes silently)
         and `escalate` is set (the operator's own close and sweep do not).
         """
-        now = self.clock()
-        self.db.execute(
-            "UPDATE threads SET closed_at=?, closed_reason=? WHERE id=?",
-            (now, reason, thread["id"]),
-        )
-        outstanding = self._outstanding(thread["id"])
+        outstanding = self._mark_closed(thread, reason)
         if not escalate or not outstanding:
             return None
-        people = ", ".join(self._participants(thread["id"]))
-        unresolved = ", ".join(f"m-{m}" for m in outstanding)
-        text = (
-            f"Thread t-{thread['id']} was closed because {reason}. "
-            f"Unresolved: {unresolved}. "
-            f"Participants: {people}. Read it with `mailbox.py show {thread['id']}`."
+        return self._escalate_closed([(thread, reason, outstanding)])
+
+    def _mark_closed(self, thread, reason: str) -> list:
+        """Close a thread and return its outstanding message ids."""
+        self.db.execute(
+            "UPDATE threads SET closed_at=?, closed_reason=? WHERE id=?",
+            (self.clock(), reason, thread["id"]),
         )
-        escalation_thread = self._new_thread(None, about=thread["id"])
+        return self._outstanding(thread["id"])
+
+    def _escalate_closed(self, closed: list) -> int:
+        """One escalation, and one notification, for threads closed together
+        with something outstanding (front-end-delivery D3). `closed` holds
+        (thread, reason, outstanding) tuples."""
+        lines = []
+        for thread, reason, outstanding in closed:
+            people = ", ".join(self._participants(thread["id"]))
+            unresolved = ", ".join(f"m-{m}" for m in outstanding)
+            lines.append(
+                f"Thread t-{thread['id']} was closed because {reason}. "
+                f"Unresolved: {unresolved}. Participants: {people}."
+            )
+        if len(closed) == 1:
+            only = closed[0][0]["id"]
+            text = f"{lines[0]} Read it with `mailbox.py show {only}`."
+            about, verdict = only, f"t-{only}-closed"
+        else:
+            text = (
+                f"{len(closed)} threads were closed together.\n"
+                + "\n".join(f"- {line}" for line in lines)
+                + "\nRead each with `mailbox.py show <thread id>`."
+            )
+            about, verdict = None, f"{len(closed)}-threads-closed"
+        escalation_thread = self._new_thread(None, about=about)
         self._join(escalation_thread, self.actors.orchestrator)
         cur = self.db.execute(
             "INSERT INTO messages (thread, sender, recipient, kind, text, posted_at)"
@@ -661,12 +691,10 @@ class Store:
                 self.actors.orchestrator,
                 "escalation",
                 text,
-                now,
+                self.clock(),
             ),
         )
-        self._notify_later(
-            "escalation", escalation_thread, ENGINE_SENDER, f"t-{thread['id']}-closed"
-        )
+        self._notify_later("escalation", escalation_thread, ENGINE_SENDER, verdict)
         return int(cur.lastrowid)
 
     # ---- closing and expiry (mailbox-lifecycle) ----
@@ -712,7 +740,7 @@ class Store:
         reports the same threads itself.
         """
         now = self.clock()
-        closed = []
+        closed, to_escalate = [], []
         for thread in self.db.execute(
             "SELECT * FROM threads WHERE closed_at IS NULL ORDER BY id"
         ).fetchall():
@@ -727,7 +755,12 @@ class Store:
                 }
             )
             if not dry_run:
-                self._close(thread, reason, escalate=escalate)
+                outstanding = self._mark_closed(thread, reason)
+                if escalate and outstanding:
+                    to_escalate.append((thread, reason, outstanding))
+        # Threads this tick closed share one escalation (front-end-delivery D3).
+        if to_escalate:
+            self._escalate_closed(to_escalate)
         return closed
 
     def _expire_locked(
@@ -1252,8 +1285,62 @@ class Store:
             self.db.execute("ROLLBACK")
             raise
 
+    # ---- waiting approvals (front-end-delivery D7) ----
+
+    def _answered_drafts(self) -> set:
+        """Drafts with any outcome in the gate's card log."""
+        try:
+            lines = (self.gate_state / "approval-cards.jsonl").read_text().splitlines()
+        except OSError:
+            return set()
+        drafts = set()
+        for line in lines:
+            try:
+                drafts.add(str(json.loads(line)["draft"]))
+            except (ValueError, KeyError, TypeError):
+                continue
+        return drafts
+
+    def _waiting_approvals_locked(self, now: float) -> None:
+        """Notify once, at `action`, for each draft waiting over two minutes
+        with no card outcome. Pointers only: draft id, target kind, agent;
+        never the command. Never raises: a gate file it cannot read is
+        skipped."""
+        if self.gate_state is None:
+            return
+        folder = self.gate_state / "pending"
+        try:
+            records = sorted(folder.glob("*.json")) if folder.is_dir() else []
+        except OSError:
+            return
+        answered = None
+        for path in records:
+            draft = path.stem
+            try:
+                record = json.loads(path.read_text())
+                at = float(record["at"])
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+            if now - at < APPROVAL_WAIT_SECONDS:
+                continue
+            if self.db.execute(
+                "SELECT 1 FROM approval_notices WHERE draft=?", (draft,)
+            ).fetchone():
+                continue
+            if answered is None:
+                answered = self._answered_drafts()
+            if draft in answered:
+                continue
+            self.db.execute(
+                "INSERT INTO approval_notices (draft, at) VALUES (?,?)", (draft, now)
+            )
+            agent = self.actors.agent_of(record.get("cwd")) or ""
+            target = str(record.get("target") or "")
+            self._outbox.append(("action", "approval", draft, agent, target))
+
     def _pending_locked(self, request: dict) -> dict:
         self.report_live(request.get("live") or [])
+        self._waiting_approvals_locked(self.clock())
         # The tick closes what should be closed (deadline, settled) and
         # expires idle tasks, before anything is shown or woken.
         self._settle_locked(escalate=True)
@@ -1289,14 +1376,17 @@ class Store:
                     "UPDATE messages SET delivered_at=coalesce(delivered_at, ?) WHERE id=?",
                     (now, row["id"]),
                 )
-        for session in sessions:
-            if session["mode"] != "accept":
-                continue
-            target = self._wake_target(session["agent"])
-            if target != session["id"] or session["id"] in busy:
-                continue
-            for row in self._visible_rows(session["agent"], True, None):
+        # Each unread message wakes one session: one taking part in its thread,
+        # else the agent's mail session (front-end-delivery D1). Opens for the
+        # rest are planned below.
+        agents = list(dict.fromkeys(session["agent"] for session in sessions))
+        for agent in agents:
+            live = [s for s in sessions if s["agent"] == agent]
+            for row in self._visible_rows(agent, True, None):
                 if row["id"] in woken_messages or row["kind"] == REPORT_KIND:
+                    continue
+                session = self._wake_target(row, live)
+                if session is None or session["id"] in busy:
                     continue
                 if row["posted_at"] < session["mode_at"]:
                     continue
@@ -1348,7 +1438,7 @@ class Store:
         planned: set = set()
         for row in rows:
             agent = row["recipient"]
-            if agent in planned or self._live_sessions(agent):
+            if agent in planned or not self._needs_open(row, self._live_sessions(agent)):
                 continue
             if self._open_in_flight(agent, now):
                 continue
@@ -1622,11 +1712,60 @@ class Store:
 
         return self._atomic(work)
 
-    def _wake_target(self, agent: str) -> str | None:
-        for row in self._live_sessions(agent):
-            if row["mode"] == "accept":
-                return row["id"]
+    # ---- which session a message goes to (front-end-delivery D1) ----
+
+    def _takes_part(self, session: str, thread: int) -> bool:
+        """The session posted in the thread, or was spawned, opened or woken
+        for one of its messages."""
+        return (
+            self.db.execute(
+                "SELECT 1 FROM messages WHERE thread=? AND sender_session=?"
+                " UNION SELECT 1 FROM deliveries d JOIN messages m ON m.id=d.message"
+                " WHERE m.thread=? AND d.session=? AND d.kind IN ('spawn','open','wake')"
+                " LIMIT 1",
+                (thread, session, thread, session),
+            ).fetchone()
+            is not None
+        )
+
+    def _is_mail_session(self, session: str) -> bool:
+        """A session the engine opened for mail."""
+        return (
+            self.db.execute(
+                "SELECT 1 FROM deliveries WHERE session=? AND kind='open' LIMIT 1",
+                (session,),
+            ).fetchone()
+            is not None
+        )
+
+    def _parts_and_mail(self, row, live: list) -> tuple:
+        """(live sessions taking part in the message's thread, live mail
+        sessions), refusing ones left out, most recently active first."""
+        shown = [s for s in live if s["mode"] != "refuse"]
+        parts = [s for s in shown if self._takes_part(s["id"], row["thread"])]
+        mail = [s for s in shown if self._is_mail_session(s["id"])]
+        return parts, mail
+
+    def _wake_target(self, row, live: list):
+        """The session a message's turn goes to, or None (count only, or an
+        open is planned). `live` is the agent's live sessions, newest first."""
+        parts, mail = self._parts_and_mail(row, live)
+        if parts:
+            accepting = [s for s in parts if s["mode"] == "accept"]
+            return accepting[0] if accepting else None
+        if mail:
+            return mail[0] if mail[0]["mode"] == "accept" else None
         return None
+
+    def _needs_open(self, row, live: list) -> bool:
+        """No live session takes part and no mail session is live, and not
+        every live session is held."""
+        if not live:
+            return True
+        parts, mail = self._parts_and_mail(row, live)
+        if parts or mail:
+            return False
+        return not all(s["mode"] == "hold" for s in live)
 
     def usage(self, request: dict) -> dict:
         """Tokens a woken turn used, counted against its thread."""
@@ -1905,7 +2044,7 @@ API_OPS = {
 
 
 def notify_operator(
-    level: str, kind: str, thread: int, agent: str, verdict: str = ""
+    level: str, kind: str, thread: "int | str", agent: str, verdict: str = ""
 ) -> str:
     """Tell the operator a blocker or an escalation reached the orchestrator.
 
@@ -1917,8 +2056,10 @@ def notify_operator(
     try:
         import notify
 
+        # A thread is a number; a waiting approval passes its draft id (D7).
+        pointer = thread if isinstance(thread, str) else f"t-{thread}"
         return notify.spawn_send(
-            level, kind=kind, id=f"t-{thread}", agent=agent, verdict=verdict
+            level, kind=kind, id=pointer, agent=agent, verdict=verdict
         )
     except Exception as exc:  # noqa: BLE001 - the message is stored either way
         return f"not started: {type(exc).__name__}"
@@ -2003,6 +2144,7 @@ def main(argv: list | None = None) -> int:
         print(json.dumps({"error": f"instance unreadable: {exc}"}))
         return 1
     store = Store(MAILBOX_FILE, actors, notifier=notify_operator)
+    store.gate_state = product.state_dir()
     try:
         if args.command == "api":
             try:

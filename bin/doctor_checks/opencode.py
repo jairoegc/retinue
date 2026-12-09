@@ -115,14 +115,18 @@ def check_opencode(ctx: Context) -> list:
         results.append(Result("opencode", GREEN, f"bound to {host}"))
 
     record = oc_service.read_state(ctx.state_dir / oc_service.STATE_FILE.name)
-    if record.get("ok") and record.get("session"):
+    if not record.get("ok"):
+        results.append(Result(
+            "opencode", AMBER, "the health tick has no good record",
+            fix="journalctl --user -u retinue-health -n 20",
+        ))  # fmt: skip
+    elif record.get("session"):
         title = record.get("title") or "session"
         results.append(Result("opencode", GREEN, f"orchestrator {title} recorded"))
     else:
-        results.append(Result(
-            "opencode", AMBER, "no orchestrator session recorded",
-            fix="python3 bin/oc_service.py ensure",
-        ))  # fmt: skip
+        # No session is opened for the operator at start (D4): the first one
+        # he opens is what sets mail delivery up.
+        results.append(Result("opencode", GREEN, "server answers, no session open"))
 
     # A unit still enabled after the cutover splits the operator's attention
     # between two worlds: that is the failure, not a detail.

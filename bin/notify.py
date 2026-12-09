@@ -60,11 +60,13 @@ import re
 import stat
 import sys
 import unicodedata
+import urllib.parse
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import front_end
 import instance
 import notify_channels
 import oc_service
@@ -179,6 +181,17 @@ def read_settings(data: dict) -> Settings:
         raise NotifyError("notify.approvals must be an object")
     if not isinstance(block.get("link", ""), str):
         raise NotifyError("notify.link must be a string")
+    front = block.get("front_end")
+    if front is not None and (
+        not isinstance(front, dict)
+        or not isinstance(front.get("address"), str)
+        or not front["address"].startswith(("http://", "https://"))
+        or not isinstance(front.get("environment", ""), str)
+    ):
+        raise NotifyError(
+            "notify.front_end must be an object with an http(s) address and an "
+            "environment id"
+        )
     rate = block.get("rate") or {}
     if not isinstance(rate, dict):
         raise NotifyError("notify.rate must be an object")
@@ -271,11 +284,44 @@ def pointer_title(kind: str, agent: str, item: str, verdict: str) -> str:
     return title
 
 
-def link_ok(link: str, server: str | None) -> bool:
-    if not link or not server:
+def _under(link: str, base: str | None) -> bool:
+    if not link or not base:
         return False
-    server = server.rstrip("/")
-    return link == server or link.startswith(server + "/")
+    base = base.rstrip("/")
+    return link == base or link.startswith(base + "/")
+
+
+def front_end_address(data) -> str | None:
+    """The front-end's address from the operator's `notify.front_end`, or None."""
+    block = (data.get("notify") or {}).get("front_end") if isinstance(data, dict) else None
+    address = block.get("address") if isinstance(block, dict) else None
+    if isinstance(address, str) and address.startswith(("http://", "https://")):
+        return address.rstrip("/")
+    return None
+
+
+def link_ok(link: str, server: str | None, data=None) -> bool:
+    """A link is kept only under the OpenCode server's URL or the front-end's
+    operator-set address (front-end-delivery D5)."""
+    return _under(link, server) or _under(link, front_end_address(data))
+
+
+def front_end_link(data, session: str) -> str:
+    """The session's front-end thread, or the front-end itself when the thread
+    is unknown; "" when no front-end address is set. Thread ids hold a colon
+    (`mcp:<uuid>`), so they are encoded."""
+    address = front_end_address(data)
+    if address is None:
+        return ""
+    block = data["notify"]["front_end"]
+    environment = block.get("environment") or ""
+    thread = front_end.thread_of(session) if session else None
+    if not thread or not environment:
+        return address
+    return (
+        f"{address}/{urllib.parse.quote(environment, safe='')}"
+        f"/{urllib.parse.quote(thread, safe='')}"
+    )
 
 
 def caller_org(loaded: instance.Instance | None, agent: str, cwd: Path) -> str | None:
@@ -449,9 +495,12 @@ def send(ctx: Context, args: argparse.Namespace) -> int:
         ctx.out(f"not sent: {problem}")
         return EXIT_USAGE
     link = args.link or ""
+    if not link and args.kind == "devtask" and args.id:
+        session = devtask_session(ctx.home, args.id)
+        link = session_link(ctx.data, ctx.server, session) if session else ""
     extra = {}
-    if link and not link_ok(link, ctx.server):
-        ctx.out("link dropped: not under the OpenCode server's URL")
+    if link and not link_ok(link, ctx.server, ctx.data):
+        ctx.out("link dropped: not under the OpenCode server's or front-end's URL")
         link, extra = "", {"link_dropped": True}
     event = Event(
         args.level, token(args.kind), token(args.id), token(args.verdict), token(args.agent),
@@ -529,13 +578,35 @@ class Outcome:
     note: str  # "sent (ntfy)" or "not sent: <reason>", for the run record
 
 
+DEVTASKS = "devtasks.json"  # devtask.py's registry; read here, never written
+
+
+def devtask_session(home: Path, task_id: str) -> str:
+    """The session a dev task runs in, from devtask.py's registry, or "".
+
+    A dev task's closing notification runs in its session, which does not
+    know its own id (front-end-delivery 5.2). Read only, and never fatal.
+    """
+    try:
+        tasks = json.loads(state_paths.state_path(home, DEVTASKS).read_text())
+        entry = tasks.get(task_id) if isinstance(tasks, dict) else None
+        session = entry.get("session_id") if isinstance(entry, dict) else None
+    except (OSError, ValueError):
+        return ""
+    return session if isinstance(session, str) else ""
+
+
 def session_link(data: dict, server: str | None, session: str, directory=None) -> str:
-    """The session's link from the operator's `notify.link` template, or "".
+    """The session's link: its front-end thread when `notify.front_end` is set
+    (front-end-delivery D5), else the operator's `notify.link` template, or "".
 
     The server's route format is unconfirmed (self-notify D5): without a
     template there is no link. Plain replacement, not str.format: the
     template is the operator's, but attribute lookups have no place in it.
     """
+    front = front_end_link(data, session)
+    if front:
+        return front
     template = (
         (data.get("notify") or {}).get("link") if isinstance(data, dict) else None
     )

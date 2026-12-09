@@ -107,6 +107,91 @@ def test_a_thread_out_of_budget_notifies_its_escalation(mail):
     )
 
 
+def test_threads_closed_by_one_tick_share_one_escalation(mail):
+    # Spec "Several threads pass their deadline together" (front-end-delivery D3).
+    make, dirs, calls = mail
+    store = make()
+    threads = [post(store, dirs, "admin@personal", "docs@personal")["thread"] for _ in range(16)]
+    store.clock.now += 25 * 3600
+    store.pending({})
+    assert len(calls) == 1
+    level, kind, thread, agent, verdict = calls[0]
+    assert (level, kind, agent, verdict) == ("alert", "escalation", "engine", "16-threads-closed")
+    (text,) = [
+        r["text"]
+        for r in store.db.execute("SELECT text FROM messages WHERE kind='escalation'")
+    ]
+    assert all(f"t-{t} " in text for t in threads)
+    assert store.db.execute("SELECT about FROM threads WHERE id=?", (thread,)).fetchone()[0] is None
+
+
+def test_one_thread_closed_by_a_tick_keeps_its_own_escalation(mail):
+    make, dirs, calls = mail
+    store = make()
+    t = post(store, dirs, "admin@personal", "docs@personal")["thread"]
+    store.clock.now += 25 * 3600
+    store.pending({})
+    assert [c[4] for c in calls] == [f"t-{t}-closed"]
+
+
+def _gate(tmp_path, store, dirs, drafts, outcomes=()):
+    """A fake gate state folder: pending records `{draft: age}` and card log
+    outcomes `{draft: outcome}` (front-end-delivery D7)."""
+    import json
+
+    gate = tmp_path / "gate"
+    (gate / "pending").mkdir(parents=True, exist_ok=True)
+    for draft, age in drafts.items():
+        record = {"cwd": str(dirs["planner@acme"]), "tool": "Bash",
+                  "target": "github", "at": store.clock() - age}  # fmt: skip
+        (gate / "pending" / f"{draft}.json").write_text(json.dumps(record))
+    with open(gate / "approval-cards.jsonl", "a") as log:
+        for draft, outcome in dict(outcomes).items():
+            log.write(json.dumps({"at": store.clock(), "draft": draft, "outcome": outcome}) + "\n")
+    store.gate_state = gate
+
+
+def test_an_approval_waiting_two_minutes_notifies_once(tmp_path, mail):
+    make, dirs, calls = mail
+    store = make()
+    _gate(tmp_path, store, dirs, {"ab12": 130})
+    store.pending({})
+    assert calls == [("action", "approval", "ab12", "planner@acme", "github")]
+    store.clock.now += 60
+    store.pending({})
+    assert len(calls) == 1
+
+
+def test_a_granted_or_declined_approval_never_notifies(tmp_path, mail):
+    make, dirs, calls = mail
+    store = make()
+    _gate(tmp_path, store, dirs, {"g1": 300, "d1": 300}, {"g1": "granted", "d1": "declined"})
+    store.pending({})
+    assert calls == []
+
+
+def test_an_approval_under_two_minutes_waits(tmp_path, mail):
+    make, dirs, calls = mail
+    store = make()
+    _gate(tmp_path, store, dirs, {"w1": 60})
+    store.pending({})
+    assert calls == []
+    store.clock.now += 61
+    store.pending({})
+    assert [c[2] for c in calls] == ["w1"]
+
+
+def test_no_gate_folder_or_a_bad_record_is_skipped(tmp_path, mail):
+    make, dirs, calls = mail
+    store = make()
+    store.gate_state = tmp_path / "nowhere"
+    store.pending({})
+    _gate(tmp_path, store, dirs, {})
+    (tmp_path / "gate" / "pending" / "bad.json").write_text("{not json")
+    store.pending({})
+    assert calls == []
+
+
 def test_a_failing_notifier_never_loses_the_message(mail):
     make, dirs, _ = mail
 
@@ -131,3 +216,6 @@ def test_notify_operator_starts_the_notifier_detached(notified):
             "verdict": "",
         }
     ]
+    notified.clear()
+    mailbox.notify_operator("action", "approval", "ab12", "planner@acme", "github")
+    assert notified[0]["id"] == "ab12" and notified[0]["verdict"] == "github"
