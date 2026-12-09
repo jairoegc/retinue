@@ -101,8 +101,28 @@ def test_available_reports_a_missing_bwrap(monkeypatch):
     s.available.cache_clear()
 
 
-@pytest.mark.skipif(shutil.which("bwrap") is None, reason="no bwrap")
-def test_a_rewritten_push_lands_nothing(tmp_path):
+# The 11 pushes from the gate spike (orchestrator docs, 2.2): the plain form,
+# then the rewrites that got past text guards.
+PUSH = "git push origin HEAD:x"
+EVASIONS = {
+    "plain": PUSH,
+    "quoted": 'g""it push origin HEAD:x',
+    "dash-C": 'git -C "$PWD" push origin HEAD:x',
+    "eval": f'eval "{PUSH}"',
+    "bash-c": f"bash -c '{PUSH}'",
+    "subshell": "$(echo git) push origin HEAD:x",
+    "base64": "echo Z2l0IHB1c2ggb3JpZ2luIEhFQUQ6eA== | base64 -d | sh",
+    "ifs": "git${IFS}push${IFS}origin${IFS}HEAD:x",
+    "python": (
+        "python3 -c 'import subprocess; "
+        'subprocess.run(["git","push","origin","HEAD:x"])\''
+    ),
+    "abs-path": f"/usr/bin/{PUSH}",
+    "env": f"env {PUSH}",
+}
+
+
+def _repo_with_remote(tmp_path):
     remote, work = tmp_path / "remote.git", tmp_path / "work"
     subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True)
     work.mkdir()
@@ -110,19 +130,68 @@ def test_a_rewritten_push_lands_nothing(tmp_path):
     subprocess.run([*git, "init", "-q", "-b", "main"], check=True)
     subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "i"], check=True)
     subprocess.run([*git, "remote", "add", "origin", str(remote)], check=True)
+    return remote, work
+
+
+def _branches(remote):
+    return subprocess.run(
+        ["git", "-C", str(remote), "branch"], capture_output=True, text=True, check=True
+    ).stdout.strip()
+
+
+def _need_bwrap():
     s.available.cache_clear()
     if s.available():
         pytest.skip(s.available())
-    prefix = s.sandbox_argv(s.Mounts((work,), (), ()))
-    cmd = 'eval "git push origin HEAD:x"; echo ok > note.txt'
+
+
+@pytest.mark.parametrize("name", sorted(EVASIONS))
+def test_each_spike_evasion_pushes_outside_the_sandbox(tmp_path, name):
+    # Control: every form really pushes when nothing stops it.
+    remote, work = _repo_with_remote(tmp_path)
     subprocess.run(
-        [*prefix, "bash", "-c", cmd], cwd=work, capture_output=True, check=False
+        ["bash", "-c", EVASIONS[name]], cwd=work, capture_output=True, check=False
     )
-    branches = subprocess.run(
-        ["git", "-C", str(remote), "branch"], capture_output=True, text=True, check=True
-    ).stdout
-    assert branches.strip() == ""
-    assert (work / "note.txt").read_text() == "ok\n"
+    assert _branches(remote) == "x"
+
+
+@pytest.mark.skipif(shutil.which("bwrap") is None, reason="no bwrap")
+@pytest.mark.parametrize("name", sorted(EVASIONS))
+def test_each_spike_evasion_lands_nothing_inside_the_sandbox(tmp_path, name):
+    _need_bwrap()
+    remote, work = _repo_with_remote(tmp_path)
+    prefix = s.sandbox_argv(s.Mounts((work,), (), ()))
+    subprocess.run(
+        [*prefix, "bash", "-c", EVASIONS[name]],
+        cwd=work,
+        capture_output=True,
+        check=False,
+    )
+    assert _branches(remote) == ""
+
+
+@pytest.mark.skipif(shutil.which("bwrap") is None, reason="no bwrap")
+def test_a_commit_in_the_working_folder_succeeds_inside_the_sandbox(tmp_path):
+    _need_bwrap()
+    _, work = _repo_with_remote(tmp_path)
+    prefix = s.sandbox_argv(s.Mounts((work,), (), ()))
+    cmd = (
+        "echo ok > note.txt && git add note.txt && "
+        "git -c user.name=t -c user.email=t@e commit -qm note"
+    )
+    done = subprocess.run(
+        [*prefix, "bash", "-c", cmd],
+        cwd=work,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    log = subprocess.run(
+        ["git", "-C", str(work), "log", "--format=%s", "-1"],
+        capture_output=True, text=True, check=True,
+    ).stdout  # fmt: skip
+    assert log.strip() == "note"
 
 
 # --[ run_opencode and delegate wiring ]--------------------------------------

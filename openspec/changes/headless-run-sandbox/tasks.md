@@ -17,7 +17,7 @@
 ## 3. Proof and rollout
 
 - [x] 3.1 Integration test (skipped without bwrap): an `eval` push against a local bare remote lands nothing; a write in the working folder succeeds.
-- [ ] 3.1c Extend 3.1 to all 11 spike evasions and a commit in the working folder.
+- [x] 3.1c Extend 3.1 to all 11 spike evasions and a commit in the working folder.
 - [ ] 3.1b Prove each provider runs sandboxed: claude-agent (its org login bound writable), deepseek, github-copilot, local; one short prompt each in a scratch account.
 - [x] 3.2 Doctor check: sandbox on or off, bwrap version, probe result.
 - [ ] 3.3 Replay one delegation per agent and each scheduled routine with the switch on in a scratch instance; list any write that breaks.
