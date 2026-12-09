@@ -31,9 +31,12 @@ Built by a pure function from the run spec, so it is unit-testable:
 --unshare-pid --die-with-parent --new-session
 ```
 
-Order matters: bwrap applies mounts in argv order, so hides come after the
-binds that could expose them. A hidden path that does not exist is skipped
-(bwrap fails on a missing mount target). The hidden list comes from one
+Order matters: bwrap applies mounts in argv order. Hides come first, then
+the writable binds, so the run's own account reappears inside the hidden
+accounts root (the one folder listed as reopenable). Any other writable
+folder that contains or lies inside a hidden path is refused with an error,
+never bound. A hidden path that does not exist is skipped (bwrap fails on a
+missing mount source); a missing writable folder is an error. The hidden list comes from one
 place: the gate policy's front-end stores plus a fixed engine list, so the
 gate and the sandbox never disagree.
 
@@ -61,7 +64,8 @@ a credential broker (the `box` model) and is not in this change.
 (`bwrap --ro-bind / / true`) fails. `run_opencode` then returns
 `sandbox-unavailable` without starting the model. The probe result is cached
 per process. The instance switch can turn the sandbox off only explicitly,
-and the doctor warns while it is off.
+and the doctor reports it off (green while the default is off, so a fresh
+install stays green; amber once the default flips).
 
 ## D5. Canary inside the box
 

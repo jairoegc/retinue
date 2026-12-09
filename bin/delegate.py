@@ -40,6 +40,7 @@ import ledger
 import memory_save
 import run_env
 import runtime
+import sandbox
 import state_paths
 from addressing import AddressError, Directory
 from grants import ROUTINE_ENV, agent_for_dir, load_grants
@@ -59,6 +60,7 @@ from headless_opencode import (
 from headless_opencode import (
     SUBTYPE_GATE_NOT_LIVE,
     SUBTYPE_NOT_STARTED,
+    SUBTYPE_SANDBOX_UNAVAILABLE,
     account_dir,
     folder_mcp_server_names,
     prepare_account,
@@ -104,7 +106,11 @@ from runtime import (
 logger = logging.getLogger("delegate")
 
 # A run that never reached the model spent nothing: not ledgered.
-NOT_REACHED_MODEL = (SUBTYPE_GATE_NOT_LIVE, SUBTYPE_NOT_STARTED)
+NOT_REACHED_MODEL = (
+    SUBTYPE_GATE_NOT_LIVE,
+    SUBTYPE_NOT_STARTED,
+    SUBTYPE_SANDBOX_UNAVAILABLE,
+)
 # An OpenCode run fails over to the next provider only when the model call
 # itself failed. The gate is the same on every provider, the environment is
 # ours, and a timeout would spend another ten minutes on no evidence.
@@ -541,6 +547,35 @@ def agent_provider_block(roster: dict, provider: str) -> dict:
     return {opencode_provider: block} if block else {}
 
 
+def run_mounts(
+    provider: str, account: Path, spec: RunSpec, loaded=None, home: Path | None = None
+) -> "sandbox.Mounts | None":
+    """The sandbox of one headless run, or None while the instance's
+    `services.gate.headless_sandbox` is not true (headless-run-sandbox).
+
+    Writable: the run's folder, its granted folders that exist, its account,
+    the engine state (gate drafts, mailbox) and, for claude-agent, the org's
+    Claude login, which claude writes to.
+    """
+    loaded = loaded or INSTANCE
+    if loaded.service("gate").get("headless_sandbox") is not True:
+        return None
+    home = home or Path.home()
+    writable = [Path(spec.cwd), account, state_paths.state_root(INSTANCE_HOME)]
+    writable += [Path(d) for d in spec.add_dirs if Path(d).exists()]
+    if provider == CLAUDE_AGENT_PROVIDER:
+        import claude_login
+
+        writable.append(claude_login.login_dir_for(loaded, Path(spec.cwd).resolve()))
+    dirs, files = sandbox.hidden_paths(home, ACCOUNTS_ROOT)
+    return sandbox.Mounts(
+        writable=tuple(writable),
+        hidden_dirs=dirs,
+        hidden_files=files,
+        reopen=(ACCOUNTS_ROOT,),
+    )
+
+
 def _run_opencode_agent(
     agent_name: str,
     agent: dict,
@@ -662,6 +697,7 @@ def _run_opencode_agent(
             opencode_bin=binary,
             plugin_dir=OPENCODE_PLUGIN_DIR,
             delegated_env=DELEGATED_ENV,
+            mounts=run_mounts(provider, account, spec),
         )
         error = None if result.ok else (result.subtype or "error")
         log_delegation(
@@ -795,7 +831,7 @@ def login_hint(detail: str, provider: str, org: str) -> str:
         return ""
     return (
         f"the {provider}-{org} account may have no valid login "
-        "(README, Account folders: the operator logs in per account)"
+        f"(the operator runs: python3 bin/oc_auth.py --account {provider} --org {org})"
     )
 
 

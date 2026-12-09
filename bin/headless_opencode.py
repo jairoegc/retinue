@@ -25,6 +25,7 @@ import agents_md
 import oc_permissions
 import product
 import run_env
+import sandbox
 from headless import RunResult, RunSpec
 from opencode_gate import gate_live, plugin_list
 
@@ -37,6 +38,7 @@ SUBTYPE_GATE_NOT_LIVE = "gate-not-live"
 SUBTYPE_TIMEOUT = "timeout"
 SUBTYPE_NOT_STARTED = "not-started"
 SUBTYPE_MAX_TURNS = "max-turns"
+SUBTYPE_SANDBOX_UNAVAILABLE = sandbox.SUBTYPE_SANDBOX_UNAVAILABLE
 STDERR_TAIL_CHARS = 500
 ERROR_DETAIL_CHARS = 500
 # The OpenCode agent every headless run uses. It exists only in the run's own
@@ -582,6 +584,8 @@ def run_opencode(
     timeout_seconds: float = 600,
     gate_check=gate_live,
     delegated_env: str | None = None,
+    mounts: "sandbox.Mounts | None" = None,
+    sandbox_check=sandbox.available,
 ) -> RunResult:
     """Run one opencode request behind a live-gate check.
 
@@ -600,13 +604,31 @@ def run_opencode(
         timeout_seconds: hard limit for the model run.
         gate_check: canary function; injectable for tests.
         delegated_env: the gate's delegation marker, passed to the run.
+        mounts: when set, the run and its gate canary start inside a
+            bubblewrap sandbox with these mounts (headless-run-sandbox).
+        sandbox_check: says why bwrap cannot run here, or None; injectable.
 
     Returns:
-        The parsed RunResult, or a failure with subtype gate-not-live,
-        timeout or not-started. stderr_tail is set only when the parsed
+        The parsed RunResult, or a failure with subtype sandbox-unavailable,
+        gate-not-live, timeout or not-started. stderr_tail is set only when the parsed
         subtype is no-json, no-text or error.
     """
-    verdict = gate_check(opencode_bin, plugin_dir)
+    prefix: list[str] = []
+    if mounts is not None:
+        reason = sandbox_check()
+        if reason is None:
+            try:
+                prefix = sandbox.sandbox_argv(mounts)
+            except ValueError as exc:
+                reason = str(exc)
+        if reason is not None:
+            logger.warning("sandbox unavailable: %s", reason)
+            return _failure(SUBTYPE_SANDBOX_UNAVAILABLE, reason)
+        # The canary must prove the gate live for the process that runs:
+        # same mounts, plus its own throwaway world.
+        verdict = gate_check(opencode_bin, plugin_dir, wrap=_canary_wrap(mounts))
+    else:
+        verdict = gate_check(opencode_bin, plugin_dir)
     if not verdict.live:
         logger.warning("opencode gate not live: %s", verdict.reason)
         return _failure(SUBTYPE_GATE_NOT_LIVE, verdict.reason)
@@ -625,10 +647,18 @@ def run_opencode(
             opencode_bin,
             timeout_seconds,
             delegated_env,
+            prefix,
         )
     finally:
         run_config.unlink(missing_ok=True)
         rules_file_of(run_config).unlink(missing_ok=True)
+
+
+def _canary_wrap(mounts: "sandbox.Mounts"):
+    def wrap(world: Path) -> list[str]:
+        return sandbox.sandbox_argv(replace(mounts, writable=(*mounts.writable, world)))
+
+    return wrap
 
 
 def _run_config(spec: RunSpec, account: Path, config_file: Path) -> Path:
@@ -660,6 +690,7 @@ def _run(
     opencode_bin: str,
     timeout_seconds: float,
     delegated_env: str | None,
+    prefix: list[str] | None = None,
 ) -> RunResult:
     try:
         env = opencode_env(account, run_config, os.environ, delegated_env, spec.env_set)
@@ -669,6 +700,9 @@ def _run(
     argv = opencode_command(
         opencode_bin, model, spec.prompt, agent=RUN_AGENT, session=spec.resume
     )
+    if prefix:
+        argv = [*prefix, *argv]
+        env = {**env, **sandbox.GIT_NO_PROMPT}
     try:
         proc = subprocess.Popen(
             argv,

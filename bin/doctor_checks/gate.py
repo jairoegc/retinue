@@ -113,8 +113,33 @@ def check_gate(ctx: Context) -> list:
     results.extend(check_twg_map(ctx))
     results.extend(check_front_end_fence(ctx))
     results.extend(check_approval_cards(ctx))
+    results.extend(check_headless_sandbox(ctx))
     results.extend(check_gate_pin(ctx))
     return results
+
+
+def check_headless_sandbox(ctx: Context, available=None) -> list:
+    """Headless runs in a bubblewrap sandbox (headless-run-sandbox).
+
+    Off is green while the switch defaults off (rollout, D6), and says
+    whether bwrap would work. On with bwrap unusable is red: every
+    delegation and routine fails to start.
+    """
+    import sandbox
+
+    if ctx.loaded is None:
+        return []
+    gate = ctx.loaded.data.get("services", {}).get("gate", {})
+    reason = (available or sandbox.available)()
+    if gate.get("headless_sandbox") is not True:
+        state = "bwrap works here" if reason is None else reason
+        return [Result("gate", GREEN, f"headless sandbox off ({state})")]
+    if reason is not None:
+        return [Result(
+            "gate", RED, f"headless sandbox on but unusable: {reason}",
+            fix="install bubblewrap (apt install bubblewrap) or turn the switch off",
+        )]  # fmt: skip
+    return [Result("gate", GREEN, "headless runs start in a bubblewrap sandbox")]
 
 
 def check_gate_pin(ctx: Context) -> list:
