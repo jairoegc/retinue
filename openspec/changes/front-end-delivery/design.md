@@ -78,7 +78,9 @@ instance's `notify.front_end` holds `address` and `environment`, both
 operator-owned. The notifier builds the link from the session id through
 `front_end.thread_of`. It accepts links under that address or the OpenCode
 server's, and still drops the rest. With no known thread, the link is the
-address alone. Thread ids are URL-encoded, since they can contain a colon.
+address alone. The CLI's thread id is `<provider>:<uuid>` (`mcp:<uuid>`); the
+web route shows the bare uuid, so the prefix is dropped before the id is
+URL-encoded.
 
 A dev task's closing notification runs inside the session, which does not know
 its own id. The notifier finds it in the dev-task registry by task id.

@@ -316,10 +316,15 @@ def link_ok(link: str, server: str | None, data=None) -> bool:
     return _under(link, server) or _under(link, front_end_address(data))
 
 
+def web_thread_id(thread: str) -> str:
+    """The front-end's own thread id: the CLI's `<provider>:<uuid>` loses its
+    prefix in the web route, which shows the bare uuid."""
+    return thread.split(":", 1)[1] if ":" in thread else thread
+
+
 def front_end_link(data, session: str) -> str:
     """The session's front-end thread, or the front-end itself when the thread
-    is unknown; "" when no front-end address is set. Thread ids hold a colon
-    (`mcp:<uuid>`), so they are encoded."""
+    is unknown; "" when no front-end address is set."""
     address = front_end_address(data)
     if address is None:
         return ""
@@ -330,7 +335,7 @@ def front_end_link(data, session: str) -> str:
         return address
     return (
         f"{address}/{urllib.parse.quote(environment, safe='')}"
-        f"/{urllib.parse.quote(thread, safe='')}"
+        f"/{urllib.parse.quote(web_thread_id(thread), safe='')}"
     )
 
 

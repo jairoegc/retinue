@@ -827,7 +827,9 @@ def test_a_known_thread_links_to_the_front_end_thread(monkeypatch):
 
     monkeypatch.setattr(front_end, "thread_of", lambda s: {"ses_1": "mcp:ab-12"}.get(s))
     link = notify.session_link(FRONT_DATA, SERVER, "ses_1")
-    assert link == f"{FRONT}/env%201/mcp%3Aab-12"
+    # The web route drops the CLI's `mcp:` prefix (probe 1.2: the address
+    # bar shows the bare uuid).
+    assert link == f"{FRONT}/env%201/ab-12"
     assert notify.link_ok(link, SERVER, FRONT_DATA)
 
 
@@ -839,6 +841,11 @@ def test_an_unknown_thread_links_to_the_front_end(monkeypatch):
     # The front-end wins over the template, and needs no server.
     data = {"notify": {**FRONT_DATA["notify"], "link": "{server}/session/{session}"}}
     assert notify.session_link(data, None, "ses_2") == FRONT
+
+
+def test_a_thread_id_without_a_prefix_is_used_as_it_is():
+    assert notify.web_thread_id("mcp:ab-12") == "ab-12"
+    assert notify.web_thread_id("ab-12") == "ab-12"
 
 
 def test_a_link_to_another_host_is_dropped_with_a_front_end_set(world, http):
@@ -862,7 +869,7 @@ def test_a_devtask_notification_links_to_its_session_thread(world, http, monkeyp
     send(
         ctx, "--level", "info", "--kind", "devtask", "--id", "T-1", "--verdict", "done"
     )
-    assert http.requests[0][1]["Click"] == f"{FRONT}/env%201/mcp%3At9"
+    assert http.requests[0][1]["Click"] == f"{FRONT}/env%201/t9"
     # A task with no session, or an unknown one, sends with no link.
     send(
         ctx, "--level", "info", "--kind", "devtask", "--id", "T-2", "--verdict", "done"
