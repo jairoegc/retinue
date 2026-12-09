@@ -795,7 +795,7 @@ def login_hint(detail: str, provider: str, org: str) -> str:
         return ""
     return (
         f"the {provider}-{org} account may have no valid login "
-        "(README, Account folders: the operator logs in per account)"
+        f"(the operator runs: python3 bin/oc_auth.py --account {provider} --org {org})"
     )
 
 

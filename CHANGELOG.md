@@ -6,6 +6,14 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased] — toward 1.0.0
 
+### Added
+
+- **`oc_auth.py --account <provider>` logs in delegation accounts.** It runs
+  `opencode auth login` in each `<provider>-<org>` account whose org lists
+  the provider (or the one `--org` names), with the same config a
+  delegation writes. A login-looking delegation failure now names this
+  command.
+
 ### Fixed
 
 - **WebSearch ended every OpenCode run.** OpenCode's own web search needs a
