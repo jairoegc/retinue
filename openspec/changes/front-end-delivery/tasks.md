@@ -2,8 +2,8 @@
 
 ## 1. Probes
 
-- [ ] 1.1 Restart a throwaway server with no sessions and check that the mail delivery tick runs; record the result in design D4
-- [ ] 1.2 From a script the operator runs, list the front-end's threads and match them to server sessions by folder, model and creation time; record how many match exactly once in design D6, and drop group 4 if the match is unreliable
+- [x] 1.1 Restart a throwaway server with no sessions and check that the mail delivery tick runs; record the result in design D4
+- [x] 1.2 From a script the operator runs, list the front-end's threads and match them to server sessions by folder, model and creation time; record how many match exactly once in design D6, and drop group 4 if the match is unreliable
 - [ ] 1.3 Open `<address>/<environment id>/<thread id>` on the desktop and the phone; record what each opens in design D5
 
 ## 2. Mail goes to the right session
@@ -13,14 +13,14 @@
 
 ## 3. Remove the guaranteed orchestrator session
 
-- [ ] 3.1 Remove `ensure`, its `ExecStartPost` line and the creation in `health`; tests show a health tick with no sessions creates none
-- [ ] 3.2 Update the doctor's `opencode` area; tests show it green with no orchestrator session and amber after a failed health record
-- [ ] 3.3 Remove `ensure` from the engine docs; `grep -rn "oc_service.py ensure" bin docs` finds nothing
+- [x] 3.1 Remove `ensure`, its `ExecStartPost` line and the creation in `health`; tests show a health tick with no sessions creates none
+- [x] 3.2 Update the doctor's `opencode` area; tests show it green with no orchestrator session and amber after a failed health record
+- [x] 3.3 Remove `ensure` from the engine docs; `grep -rn "oc_service.py ensure" bin docs` finds nothing
 
 ## 4. Threads opened by hand
 
-- [ ] 4.1 Match a session to its thread and send mail turns through it (D6); tests cover one match, none and several
-- [ ] 4.2 Count direct mail turns in the doctor's `front-end` area; a test shows the count
+Dropped: D6 and task 1.2 showed a hand-opened thread cannot be matched to
+its session; see design D6.
 
 ## 5. Notifications
 

@@ -1,25 +1,23 @@
 #!/usr/bin/env python3
 # ----------------------------------------------------------------------------
 #  FILE     oc_service.py
-#  PURPOSE  Install, ensure and keep healthy the operator's OpenCode server.
+#  PURPOSE  Install and keep healthy the operator's OpenCode server.
 #  PART OF  retinue
 #  CREATED  2026-11-11
 # ----------------------------------------------------------------------------
 #  WHY      One server replaces the per-agent Remote Control units, so it has
-#           to start at boot with no terminal, come back after a crash, and
-#           hold exactly one orchestrator session.
+#           to start at boot with no terminal and come back after a crash.
 #  READ     The server password lives in <account>/server.env, mode 0600,
 #           inside the account folder the gate refuses to sessions. This
 #           module writes it once and never prints it.
-#  GOTCHA   `ensure` runs from ExecStartPost with a leading dash in the unit:
-#           it must never fail the start, because a restart loop on a slow
-#           boot hides the server from the operator entirely.
+#  GOTCHA   The server loads its plugins per folder: mail delivery starts with
+#           the first session the operator opens, so the unit creates no
+#           session of its own (front-end-delivery D4).
 # ----------------------------------------------------------------------------
 """Manage the OpenCode server unit.
 
 Usage:
     python3 bin/oc_service.py install [--hostname ADDR] [--opencode-bin PATH]
-    python3 bin/oc_service.py ensure [--wait SECONDS]
     python3 bin/oc_service.py health
 """
 
@@ -115,8 +113,6 @@ Environment={config_var}={config_file}
 # it yet, and a bind to a missing address fails the start. Wait for it.
 ExecStartPre=/bin/sh -c 'for i in $(seq 1 30); do tailscale ip -4 >/dev/null 2>&1 && exit 0; sleep 1; done; exit 1'
 ExecStart={python} {serve} --hostname {hostname} --port {port} --opencode-bin {opencode_bin}
-# Never fails the start: a slow boot must not become a restart loop.
-ExecStartPost=-{python} {service} ensure --wait 20
 Restart=always
 RestartSec=5
 
@@ -388,27 +384,17 @@ class ServerClient:
             raise RuntimeError(f"session rename failed (status {status})")
 
 
-# --[ 4. ensure and health ]---------------------------------------------------
+# --[ 4. health ]--------------------------------------------------------------
 #
-# Ensure owns "exactly one orchestrator session"; health owns "the server
-# still answers" and leaves a record the doctor can read without the secret.
+# Health owns "the server still answers" and leaves a record the doctor can
+# read without the secret. No session is opened for the operator: mail
+# delivery follows the first session he opens (front-end-delivery D4).
 
 
 def orchestrator_label() -> tuple[str, Path]:
     loaded = instance.current()
     agent_id = loaded.data["orchestrator"]["id"]
     return cast.session_label(loaded, agent_id), Path(loaded.home)
-
-
-def pick_orchestrator(sessions: list[dict], label: str) -> dict | None:
-    """The orchestrator's session among those wearing the label.
-
-    Newest wins: the start-time ensure creates one, and the operator may later
-    open or rename his own. Adopting the newest keeps the session in use, where
-    the oldest would keep adopting an empty spare forever.
-    """
-    matches = [s for s in sessions if str(s.get("title", "")).startswith(label)]
-    return max(matches, key=lambda s: str(s.get("id", ""))) if matches else None
 
 
 def server_client() -> "ServerClient | None":
@@ -501,27 +487,6 @@ def persona_title_renames(
     return renames, unplaced
 
 
-def ensure(
-    client: ServerClient, label: str, home: Path, wait_seconds: float = 0
-) -> str:
-    """Return the existing orchestrator session id, creating one if needed."""
-    deadline = time.monotonic() + wait_seconds
-    while True:
-        try:
-            sessions = client.list_sessions()
-            break
-        except RuntimeError:
-            if time.monotonic() >= deadline:
-                raise
-            time.sleep(2)
-    found = pick_orchestrator(sessions, label)
-    if found is not None:
-        return str(found["id"])
-    session_id = client.create_session(label)
-    client.move_session(session_id, home)
-    return session_id
-
-
 def parse_unit_address(
     unit_text: str, default_host: str = "127.0.0.1", default_port: int = DEFAULT_PORT
 ) -> tuple[str, int]:
@@ -569,8 +534,10 @@ def write_state(
     state_file: Path, session: dict | None, address: str, ok: bool, failures: int = 0
 ) -> dict:
     state = {
-        "session": (session or {}).get("id", ""),
-        "title": (session or {}).get("title", ""),
+        # None when no session wears the label: "no session open" is a state
+        # the doctor reads, not a missing field (front-end-delivery D4).
+        "session": (session or {}).get("id"),
+        "title": (session or {}).get("title"),
         "checked_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
         "address": address,
         "ok": ok,
@@ -597,15 +564,12 @@ def health(
     address: str,
     state_file: Path,
     restart,
-    home: Path | None = None,
     previous_failures: int = 0,
 ) -> tuple[bool, int]:
     """One health tick. Returns (ok, failures so far).
 
-    It also re-establishes the orchestrator session when it is gone: the
-    start-time ensure is a convenience, this is the guarantee. A boot that
-    was too slow for ExecStartPost is fixed on the next tick instead of
-    needing the operator.
+    It records which session wears the orchestrator label, if any, and never
+    creates one: the operator opens his own (front-end-delivery D4).
     """
     try:
         client = client_factory()
@@ -617,11 +581,9 @@ def health(
             failures = 0
         write_state(state_file, None, address, ok=False, failures=failures)
         return False, failures
-    found = pick_orchestrator(sessions, label)
-    if found is None and home is not None:
-        session_id = client.create_session(label)
-        client.move_session(session_id, home)
-        found = {"id": session_id, "title": label}
+    found = next(
+        (s for s in sessions if str(s.get("title", "")).startswith(label)), None
+    )
     write_state(state_file, found, address, ok=True)
     return True, 0
 
@@ -688,8 +650,8 @@ def install(
     }
     run = runner or subprocess.run
     run(["systemctl", "--user", "daemon-reload"], check=False)
-    # --no-block: the unit's ExecStartPost waits for a session, and a terminal
-    # that hangs on the install teaches the operator to avoid the tool.
+    # --no-block: a terminal that hangs on the install teaches the operator to
+    # avoid the tool.
     run(
         ["systemctl", "--user", "enable", "--now", "--no-block", UNIT_NAME], check=False
     )
@@ -710,8 +672,6 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
     p_install.add_argument("--hostname")
     p_install.add_argument("--opencode-bin")
     p_install.add_argument("--port", type=int, default=DEFAULT_PORT)
-    p_ensure = sub.add_parser("ensure")
-    p_ensure.add_argument("--wait", type=float, default=0)
     sub.add_parser("health")
     return parser.parse_args(argv)
 
@@ -734,13 +694,7 @@ def main(argv: list[str] | None = None) -> int:
     unit_path = UNIT_DIR / UNIT_NAME
     unit_text = unit_path.read_text() if unit_path.exists() else ""
     address, port = parse_unit_address(unit_text)
-    label, home = orchestrator_label()
-
-    if args.action == "ensure":
-        client = ServerClient(address, port, password)
-        session_id = ensure(client, label, home, wait_seconds=args.wait)
-        print(session_id)
-        return 0
+    label, _ = orchestrator_label()
 
     state_file = STATE_FILE
     previous = int(read_state(state_file).get("failures", 0) or 0)
@@ -755,7 +709,6 @@ def main(argv: list[str] | None = None) -> int:
         address=f"{address}:{port}",
         state_file=state_file,
         restart=restart,
-        home=home,
         previous_failures=previous,
     )
     print("ok" if ok else f"unhealthy (failures {failures})")

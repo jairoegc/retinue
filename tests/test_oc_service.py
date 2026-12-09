@@ -86,15 +86,14 @@ def test_unit_binds_the_tailscale_address_and_reads_the_env_file(tmp_path):
     assert "WantedBy=default.target" in text
 
 
-def test_unit_runs_the_server_and_ensures_with_the_manager(tmp_path):
+def test_unit_runs_the_server_and_starts_no_session(tmp_path):
     text = oc_service.render_unit(**unit_kwargs(tmp_path))
     exec_lines = [l for l in text.splitlines() if l.startswith("ExecStart=")]
-    post_lines = [l for l in text.splitlines() if l.startswith("ExecStartPost=")]
     assert exec_lines[0].startswith(
         "ExecStart=/usr/bin/python3 /engine/bin/oc_serve.py "
     )
-    assert "ensure" not in exec_lines[0]
-    assert "/engine/bin/oc_service.py ensure" in post_lines[0]
+    # D4: no ExecStartPost, no session created for the operator at start.
+    assert not [l for l in text.splitlines() if l.startswith("ExecStartPost=")]
 
 
 def test_unit_waits_for_the_tailnet_address_before_binding(tmp_path):
@@ -102,14 +101,6 @@ def test_unit_waits_for_the_tailnet_address_before_binding(tmp_path):
     pre = [l for l in text.splitlines() if l.startswith("ExecStartPre=")]
     assert len(pre) == 1
     assert "tailscale ip -4" in pre[0]
-
-
-def test_unit_ensure_never_fails_the_start(tmp_path):
-    text = oc_service.render_unit(**unit_kwargs(tmp_path))
-    ensure_lines = [l for l in text.splitlines() if l.startswith("ExecStartPost=")]
-    assert len(ensure_lines) == 1
-    assert ensure_lines[0].startswith("ExecStartPost=-")
-    assert "ensure" in ensure_lines[0]
 
 
 def test_sessions_inherit_the_users_local_bin_first(tmp_path):
@@ -205,47 +196,6 @@ class FakeClient:
 LABEL = "chief@p"
 
 
-def test_ensure_creates_and_moves_only_when_absent(tmp_path):
-    client = FakeClient([])
-    session_id = oc_service.ensure(client, LABEL, tmp_path / "orchestrator")
-    assert session_id == "ses_new"
-    assert client.calls == ["list", "create", "move"]
-    assert client.moved == [("ses_new", tmp_path / "orchestrator")]
-
-
-def test_ensure_leaves_an_existing_session_alone(tmp_path):
-    client = FakeClient([{"id": "ses_old", "title": f"{LABEL}: morning"}])
-    session_id = oc_service.ensure(client, LABEL, tmp_path)
-    assert session_id == "ses_old"
-    assert client.calls == ["list"]
-
-
-def test_ensure_ignores_sessions_of_other_agents(tmp_path):
-    client = FakeClient([{"id": "ses_other", "title": "planner@p: work"}])
-    assert oc_service.ensure(client, LABEL, tmp_path) == "ses_new"
-
-
-def test_ensure_adopts_the_newest_when_two_match(tmp_path):
-    client = FakeClient(
-        [
-            {"id": "ses_b", "title": f"{LABEL}: b"},
-            {"id": "ses_a", "title": f"{LABEL}: a"},
-        ]
-    )
-    assert oc_service.ensure(client, LABEL, tmp_path) == "ses_b"
-
-
-def test_ensure_waits_for_a_server_that_is_not_up_yet(tmp_path):
-    client = FakeClient([], ready_after=2)
-    assert oc_service.ensure(client, LABEL, tmp_path, wait_seconds=5) == "ses_new"
-
-
-def test_ensure_reports_a_server_that_never_answers(tmp_path):
-    client = FakeClient([], ready_after=99)
-    with pytest.raises(RuntimeError):
-        oc_service.ensure(client, LABEL, tmp_path, wait_seconds=0)
-
-
 # --[ 5. health ]--------------------------------------------------------------
 
 
@@ -265,7 +215,7 @@ def test_health_writes_the_four_fields_and_no_secret(tmp_path):
     assert SENTINEL not in state.read_text()
 
 
-def test_health_recreates_a_missing_session(tmp_path):
+def test_health_never_creates_a_session(tmp_path):
     state = tmp_path / "state.json"
     client = FakeClient([{"id": "ses_other", "title": "planner@p: work"}])
     ok, _ = oc_service.health(
@@ -274,11 +224,10 @@ def test_health_recreates_a_missing_session(tmp_path):
         address="a:1",
         state_file=state,
         restart=lambda: pytest.fail("must not restart"),
-        home=tmp_path / "orchestrator",
     )
     assert ok is True
-    assert client.calls == ["list", "create", "move"]
-    assert json.loads(state.read_text())["session"] == "ses_new"
+    assert client.calls == ["list"]
+    assert json.loads(state.read_text())["session"] is None
 
 
 def test_health_restarts_after_the_second_failure(tmp_path):

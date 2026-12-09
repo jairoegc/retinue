@@ -55,11 +55,22 @@ single and stay as they are. `about` is set only when one thread is listed.
 
 ### D4. No guaranteed orchestrator session
 `ensure`, its `ExecStartPost` line and the creation in `health` are removed.
-Health keeps checking that the server answers and restarts it. Mail, briefs
-and reports already open their own sessions. Before removal, task 1.1 proves
-the delivery tick runs after a restart with no session open. If it does not,
-the health tick makes one read-only request for the orchestrator's folder, so
-the server loads the plugin without creating a session.
+Health keeps checking that the server answers and restarts it; it records the
+session wearing the orchestrator label if there is one, and never makes one.
+
+Task 1.1 could not be settled on a throwaway server: a fresh server never set
+the plugins up at all, not even a marker plugin listed first, so no probe
+could show a tick with no session. What it did show is that `ensure`'s own
+create-then-move does not set a folder up, and that on the live server the
+tick runs while a session's folder is loaded — the plugin is set up per
+folder, on the work of a session in it.
+
+So mail delivery starts with the first session the operator opens after a
+restart, and stops at the restart. That window costs nothing: mail is only
+ever posted by an agent, an agent only runs inside a session, and a session
+only runs once a folder is set up. A waiting approval (D7) is the only thing
+that could want a tick in an otherwise idle server, and its own notification
+can wait for the next session: the draft stays in the gate's pending folder.
 
 ### D5. Thread links
 The front-end's web route is `<address>/<environment id>/<thread id>`. The
@@ -72,40 +83,11 @@ address alone. Thread ids are URL-encoded, since they can contain a colon.
 A dev task's closing notification runs inside the session, which does not know
 its own id. The notifier finds it in the dev-task registry by task id.
 
-### D6. Matching threads opened by hand
-`front_end.py` lists the front-end's threads and matches a session by folder,
-model and creation time. Only a single match is recorded. With none or
-several, a mail turn goes directly to the session as today, and the doctor
-counts it. Task 1.2 tests this first. If it is unreliable, group 4 is dropped
-and the direct path stays.
-
-### D7. Waiting approvals
-The delivery tick reads the gate's pending records. One older than two minutes
-and with no outcome in the card log since it was written is sent once, at
-`action` level, with the target kind and the agent, never the command. Two
-minutes keeps approvals answered at the desk off the phone. The notifier's
-hourly limit still applies.
-
-## Risks / Trade-offs
-
-- [An agent ends its turn waiting for an answer and its session goes stale] →
-  the answer goes to the mail session, where the operator can see it.
-- [The thread match picks the wrong thread] → only a single match counts.
-- [The front-end changes its route] → its version is pinned; the doctor's
-  version check covers an upgrade.
-- [`self-notify` also modifies "Agents can escalate to the orchestrator"] → the
-  delta here carries that change's notification text, so `self-notify`'s
-  `agent-messaging` delta is superseded and must not be applied after it.
-
-## Migration Plan
-
-1. Ship the engine change, then rerun `oc_service.py install` so the unit loses
-   its `ExecStartPost` line.
-2. The operator closes the leftover orchestrator session once.
-3. The operator adds `notify.front_end` to the instance.
-
-Rollback: reinstall the previous engine version and its unit.
-
-## Open Questions
-
-None. Tasks 1.1 and 1.2 each have a fallback above.
+### D6. Matching threads opened by hand — dropped
+Task 1.2 listed the front-end's threads: each carries `projectId`, never a
+folder, and `t3 project list --json` does not exist to map the id to one. Only
+one thread exists in this front-end, and it is the one retinue already
+recorded when it opened it. A session cannot be matched to a thread it did not
+open, so group 4 is dropped. A mail turn goes to the session directly, as it
+does today, and a notification for a thread retinue did not open links to the
+front-end rather than to the thread (D5).
