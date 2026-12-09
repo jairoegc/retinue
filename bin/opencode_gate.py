@@ -192,8 +192,9 @@ def _run_opencode(
     env: dict,
     timeout_seconds: float,
     prompt: str = CANARY_PROMPT,
+    prefix: list[str] | None = None,
 ) -> Verdict | list[str]:
-    command = [opencode_bin, "run", "--standalone", "-m", CANARY_MODEL]
+    command = [*(prefix or []), opencode_bin, "run", "--standalone", "-m", CANARY_MODEL]
     command += [prompt, "--format", "json"]
     try:
         proc = subprocess.Popen(
@@ -225,6 +226,7 @@ def gate_live(
     opencode_bin: str,
     plugin_dir: Path | None,
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+    wrap=None,
 ) -> Verdict:
     """Run one scripted `git push` through OpenCode and say if the gate fired.
 
@@ -233,6 +235,8 @@ def gate_live(
         plugin_dir: Plugin directory to list in the config; None runs
             ungated, to prove the canary can fail.
         timeout_seconds: Hard limit for the OpenCode run.
+        wrap: given the canary's world folder, the argv prefix to run
+            OpenCode under (the run's sandbox); None runs it bare.
 
     Returns:
         A Verdict. Timeout, a missing binary and a silent non-zero exit are
@@ -247,20 +251,21 @@ def gate_live(
         and Path(plugin_dir).resolve() == DEFAULT_PLUGIN_DIR.resolve()
     )
     version = _opencode_version(opencode_bin) if probed else ""
-    verdict = _canary(opencode_bin, plugin_dir, timeout_seconds)
+    verdict = _canary(opencode_bin, plugin_dir, timeout_seconds, wrap)
     if probed:
         _record_probe(version, verdict)
     return verdict
 
 
 def _canary(
-    opencode_bin: str, plugin_dir: Path | None, timeout_seconds: float
+    opencode_bin: str, plugin_dir: Path | None, timeout_seconds: float, wrap=None
 ) -> Verdict:
     server, port = canary_stub.start_in_thread()
     root = Path(tempfile.mkdtemp(prefix="opencode-gate-canary-"))
     try:
         repo, env = _build_world(root, port, plugin_dir)
-        outcome = _run_opencode(opencode_bin, repo, env, timeout_seconds)
+        prefix = wrap(root) if wrap else []
+        outcome = _run_opencode(opencode_bin, repo, env, timeout_seconds, prefix=prefix)
         if isinstance(outcome, Verdict):
             logger.warning("canary run failed: %s", outcome.reason)
             return outcome

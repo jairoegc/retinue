@@ -24,7 +24,10 @@ says what each part is for.
   show a gated call as an Approve / Decline card in T3 Code or the OpenCode
   web UI, besides typed `approve <id>`. It takes effect only while the
   front-end fence holds (the doctor's gate area says so), at the next
-  server start.
+  server start. `services.gate.headless_sandbox` (default `false`) starts
+  every delegated and scheduled OpenCode run inside a bubblewrap sandbox: a
+  read-only root, credentials hidden, only the run's folders writable. A run
+  that cannot be sandboxed then does not start (`sandbox-unavailable`).
 - `front_end`: absent (the default) opens every session directly on the
   OpenCode server. `"t3code"` opens summons, mail-opened sessions, hand-offs
   and report sessions as T3 Code threads, through its host CLI at the

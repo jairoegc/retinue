@@ -25,7 +25,8 @@
       "agent": "warden@personal",
       "settings": "~/repo/agents/warden/.claude/settings.json",
       "delegated_env": "RETINUE_DELEGATED",
-      "approval_cards": false
+      "approval_cards": false,
+      "headless_sandbox": false
     },
     "swarm": {
       "agent": "swarm@personal",

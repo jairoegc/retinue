@@ -482,6 +482,31 @@ def test_approval_cards_on_with_the_fence_open_is_red(world, monkeypatch):
     assert cards.status == "red" and "keeps them off" in cards.evidence
 
 
+def _sandbox(world, monkeypatch, on, reason):
+    import sandbox
+
+    monkeypatch.setattr(sandbox, "available", lambda: reason)
+    if on:
+        world["ctx"].loaded.data["services"]["gate"]["headless_sandbox"] = True
+    gate = by_area(doctor.run_checks(world["ctx"]), "gate")
+    return [r for r in gate if "sandbox" in r.evidence]
+
+
+def test_headless_sandbox_off_is_a_green_note(world, monkeypatch):
+    (line,) = _sandbox(world, monkeypatch, False, None)
+    assert line.status == "green" and "off (bwrap works here)" in line.evidence
+
+
+def test_headless_sandbox_on_without_bwrap_is_red(world, monkeypatch):
+    (line,) = _sandbox(world, monkeypatch, True, "bwrap is not on the PATH")
+    assert line.status == "red" and "bwrap is not on the PATH" in line.evidence
+
+
+def test_headless_sandbox_on_and_usable_is_green(world, monkeypatch):
+    (line,) = _sandbox(world, monkeypatch, True, None)
+    assert line.status == "green"
+
+
 def test_every_agent_on_opencode_is_one_green_harness_line(world):
     harness = by_area(doctor.run_checks(world["ctx"], areas=["harness"]), "harness")
     assert [r.status for r in harness] == ["green"]
