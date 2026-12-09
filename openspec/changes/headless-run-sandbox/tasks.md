@@ -18,5 +18,5 @@
 - [ ] 3.1 Integration test (skipped without bwrap): the 11 push evasions from the spike against a local bare remote land 0 pushes; a commit in the working folder succeeds.
 - [ ] 3.1b Prove each provider runs sandboxed: claude-agent (its org login bound writable), deepseek, github-copilot, local; one short prompt each in a scratch account.
 - [ ] 3.2 Doctor check: sandbox on or off, bwrap version, probe result.
-- [ ] 3.3 Replay one delegation per agent and the admin `lista-aseo` routine with the switch on in a scratch instance; list any write that breaks.
+- [ ] 3.3 Replay one delegation per agent and each scheduled routine with the switch on in a scratch instance; list any write that breaks.
 - [ ] 3.4 Turn the switch on in the operator's instance after 3.3 is clean (operator decision).
