@@ -440,7 +440,15 @@ key at OpenCode's hidden prompt. The key lands in `opencode.db` of the server's
 account folder. From then on, a session working on any repo runs as you. A tool
 call that read that folder (`cat ~/.local/share/retinue/opencode/<account>/data/opencode/opencode.db`)
 could pull out the key, or the history of another repo's session, and send it to
-whatever model that session uses. The secrets guard denies any tool call that
+whatever model that session uses.
+
+Delegated runs read their own accounts, one per provider and org
+(`<provider>-<org>`), so the server's login does not reach them. Log those
+in with `python3 bin/oc_auth.py --account <provider>`: one prompt per org
+whose provider list names the provider (`--org <org>` for just one). Each
+account keeps its own store, so the key is typed once per org.
+
+The secrets guard denies any tool call that
 names the folder. It also denies reading `/proc/<pid>/environ`, which would
 expose the server's web password, and any command that names
 `OPENCODE_SERVER_PASSWORD`.

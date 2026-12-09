@@ -30,12 +30,21 @@ DEEPSEEK_BLOCK = {"npm": "@ai-sdk/openai-compatible", "models": {"chat": {}}}
 # --[ 1. build_invocation ]-----------------------------------------------------
 
 
-def test_invocation_runs_opencode_with_the_args_untouched(tmp_path):
+def test_invocation_runs_opencode_with_the_args_and_a_private_server(tmp_path):
     argv, _ = oc_auth.build_invocation(
         ["auth", "login", "deepseek"], tmp_path / "acc", tmp_path / "c.json",
         "/bin/opencode", {"HOME": "/h"},
     )  # fmt: skip
-    assert argv == ["/bin/opencode", "auth", "login", "deepseek"]
+    assert argv == ["/bin/opencode", "--standalone", "auth", "login", "deepseek"]
+
+
+def test_an_explicit_server_is_left_alone():
+    # The managed service takes one fixed port whatever the account, so a
+    # second account's login would collide with the first. --standalone is
+    # the fix; a server the operator names is theirs to keep.
+    assert oc_auth.private_server(["auth", "list"]) == ["--standalone", "auth", "list"]
+    for named in (["--standalone", "auth", "list"], ["--server", "http://x", "auth"]):
+        assert oc_auth.private_server(named) == named
 
 
 def test_env_points_at_the_account_and_config(tmp_path):
@@ -113,7 +122,7 @@ def test_login_execs_opencode_with_args_and_prepares_the_provider(tmp_path):
                 extra_env={"OPENCODE_SERVER_PASSWORD": SENTINEL})  # fmt: skip
     assert proc.returncode == 0, proc.stderr
     seen = json.loads(box["record"].read_text())
-    assert seen["argv"] == ["auth", "login", "deepseek"]
+    assert seen["argv"] == ["--standalone", "auth", "login", "deepseek"]
     account = box["root"] / "server-retinue"
     assert seen["env"]["XDG_DATA_HOME"] == str(account / "data")
     assert "OPENCODE_SERVER_PASSWORD" not in seen["env"]
@@ -157,6 +166,7 @@ def test_without_the_flag_the_instance_binary_runs(tmp_path):
     proc = _run(box, "auth", "login", "deepseek", with_flag=False)
     assert proc.returncode == 0, proc.stderr
     assert json.loads(box["record"].read_text())["argv"] == [
+        "--standalone",
         "auth",
         "login",
         "deepseek",
@@ -172,6 +182,72 @@ def test_nothing_resolving_exits_1_naming_both_fixes(tmp_path):
                 extra_env={"PATH": str(empty)})  # fmt: skip
     assert proc.returncode == 1
     assert "opencode.bin" in proc.stderr and "PATH" in proc.stderr
+
+
+# --[ 3. delegation accounts ]--------------------------------------------------
+
+
+def test_account_orgs_default_to_every_org_listing_the_provider():
+    roster = {"org_providers": {"acme": ["deepseek"], "work": ["copilot"],
+                                "home": ["local", "deepseek"]}}  # fmt: skip
+    assert oc_auth.account_orgs(roster, "deepseek", []) == ["acme", "home"]
+    assert oc_auth.account_orgs(roster, "deepseek", ["work", "work"]) == ["work"]
+
+
+def test_default_args_log_in_to_the_opencode_id():
+    assert oc_auth.default_args("deepseek")[:2] == ["auth", "login"]
+
+
+def _with_orgs(box: dict, orgs: dict) -> None:
+    path = box["inst"] / "roster.json"
+    roster = json.loads(path.read_text())
+    roster["org_providers"] = orgs
+    path.write_text(json.dumps(roster))
+
+
+def test_one_account_execs_opencode_in_that_account(tmp_path):
+    box = _sandbox(tmp_path)
+    proc = _run(box, "--account", "deepseek", "--org", "acme")
+    assert proc.returncode == 0, proc.stderr
+    seen = json.loads(box["record"].read_text())
+    account = box["root"] / "deepseek-acme"
+    assert seen["argv"][1:3] == ["auth", "login"]
+    assert seen["env"]["XDG_DATA_HOME"] == str(account / "data")
+    config = json.loads(Path(seen["env"]["OPENCODE_CONFIG"]).read_text())
+    assert config["provider"]["deepseek"] == DEEPSEEK_BLOCK
+    assert not (box["root"] / "server-retinue").exists()
+
+
+def test_every_listing_org_gets_its_own_login(tmp_path):
+    box = _sandbox(tmp_path)
+    _with_orgs(box, {"acme": ["deepseek"], "beta": ["deepseek"], "work": ["copilot"]})
+    proc = _run(box, "--account", "deepseek")
+    assert proc.returncode == 0, proc.stderr
+    assert "[1/2] login store: deepseek-acme" in proc.stderr
+    assert "[2/2] login store: deepseek-beta" in proc.stderr
+    assert not (box["root"] / "deepseek-work").exists()
+
+
+def test_no_org_listing_the_provider_is_refused(tmp_path):
+    box = _sandbox(tmp_path)
+    _with_orgs(box, {"acme": ["local"]})
+    proc = _run(box, "--account", "deepseek")
+    assert proc.returncode == 2
+    assert not box["record"].exists()
+
+
+def test_org_without_account_is_refused(tmp_path):
+    box = _sandbox(tmp_path)
+    proc = _run(box, "--org", "acme", "auth", "list")
+    assert proc.returncode == 2
+    assert not box["record"].exists()
+
+
+def test_unsafe_org_is_refused(tmp_path):
+    box = _sandbox(tmp_path)
+    proc = _run(box, "--account", "deepseek", "--org", "../x")
+    assert proc.returncode == 2
+    assert not box["record"].exists()
 
 
 def test_a_wrong_configured_binary_is_refused_with_its_path(tmp_path):
