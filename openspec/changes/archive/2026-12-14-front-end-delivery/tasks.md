@@ -4,7 +4,7 @@
 
 - [x] 1.1 Restart a throwaway server with no sessions and check that the mail delivery tick runs; record the result in design D4
 - [x] 1.2 From a script the operator runs, list the front-end's threads and match them to server sessions by folder, model and creation time; record how many match exactly once in design D6, and drop group 4 if the match is unreliable
-- [ ] 1.3 Open `<address>/<environment id>/<thread id>` on the desktop and the phone; record what each opens in design D5
+- [x] 1.3 Open `<address>/<environment id>/<thread id>` on the desktop and the phone; record what each opens in design D5
 
 ## 2. Mail goes to the right session
 
@@ -31,8 +31,8 @@ its session; see design D6.
 ## 6. Verify
 
 - [x] 6.1 The full engine test suite and `openspec validate front-end-delivery --strict` pass
-- [ ] 6.2 Reinstall the server unit and, on the operator's word, close the leftover orchestrator session; none exists after two health ticks
-- [ ] 6.3 With a notification channel on, leave a harmless approval waiting; the phone gets one notification, and its link opens the front-end
+- [x] 6.2 Reinstall the server unit and, on the operator's word, close the leftover orchestrator session; none exists after two health ticks
+- [x] 6.3 With a notification channel on, leave a harmless approval waiting; the phone gets one notification, and its link opens the front-end
 
 ## Workflow follow-up
 

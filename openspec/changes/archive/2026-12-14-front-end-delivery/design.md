@@ -82,6 +82,15 @@ address alone. The CLI's thread id is `<provider>:<uuid>` (`mcp:<uuid>`); the
 web route shows the bare uuid, so the prefix is dropped before the id is
 URL-encoded.
 
+Checked 2026-12-14 (task 1.3, 6.3): on the phone the link opens in the
+browser, on the right thread, never in the native app. A phone hands a link to
+an app only for a domain the app has registered, which a tailnet address is
+not. A native deep link is a separate change (`native-app-deep-link`).
+
+A waiting approval's notice carries the link too: the pending record holds
+the folder, not the session, so the mailbox store's newest session in that
+folder is used (without one, the address alone).
+
 A dev task's closing notification runs inside the session, which does not know
 its own id. The notifier finds it in the dev-task registry by task id.
 

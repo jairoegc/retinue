@@ -119,26 +119,6 @@ about who may be summoned SHALL be made by the engine, not by the tool.
 - **THEN** both reach the same allow-or-refuse answer, because both ask
   `spawn.py plan`
 
-### Requirement: The orchestrator session exists after a restart
-The service layer SHALL ensure an orchestrator session on the server after
-every start, idempotently: create it when no session carries the orchestrator's
-label, leave an existing one untouched, and never send it a prompt on the
-operator's behalf.
-
-#### Scenario: Fresh server
-- **WHEN** the server starts with no sessions
-- **THEN** one session titled with the orchestrator's label exists in the
-  orchestrator's repo within the ensure deadline
-
-#### Scenario: Existing session
-- **WHEN** the server restarts with an idle orchestrator session
-- **THEN** that session is reused, no second one is created, and nothing is
-  sent to it
-
-#### Scenario: Two ensures race
-- **WHEN** the start-time ensure and the health ensure run at the same moment
-- **THEN** exactly one orchestrator session remains
-
 ### Requirement: An OpenCode run falls over to the next provider
 An OpenCode run SHALL attempt at most one model per provider, in the agent's
 provider order, and SHALL move to the next provider when the attempt failed

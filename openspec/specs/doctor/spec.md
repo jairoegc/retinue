@@ -254,18 +254,22 @@ when there is no problem, red with one line per problem otherwise.
 
 ### Requirement: The passive check covers the OpenCode server
 The doctor SHALL report one `opencode` area that fails on: the unit missing,
-disabled or inactive; no orchestrator session recorded by the health task; an
-enabled `claude-rc-*` unit; and a Tailscale address that no longer matches the
-one in the unit. It SHALL NOT read the account folder, the password or call the
-authenticated API.
+disabled or inactive; a health task whose last record says the server did not
+answer; an enabled `claude-rc-*` unit; and a Tailscale address that no longer
+matches the one in the unit. It SHALL NOT read the account folder, the password
+or call the authenticated API.
 
 #### Scenario: Server down
 - **WHEN** the unit is inactive
 - **THEN** the area is red and names `systemctl --user status retinue-opencode`
 
 #### Scenario: Session missing
-- **WHEN** the health task's last record shows no orchestrator session
-- **THEN** the area is amber and names `oc_service.py ensure`
+- **WHEN** the server answers and no orchestrator session is open
+- **THEN** the area stays green
+
+#### Scenario: Health record failed
+- **WHEN** the health task's last record says the server did not answer
+- **THEN** the area is amber and names the server unit's log
 
 #### Scenario: Stale address
 - **WHEN** the Tailscale IPv4 differs from the unit's hostname
