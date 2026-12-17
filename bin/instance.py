@@ -33,6 +33,7 @@ from zoneinfo import ZoneInfo
 
 import agent_manifest
 import product
+import release
 import state_paths
 
 import roles
@@ -224,6 +225,13 @@ class SkillSource:
     source: str
 
 
+def engine_dir(home: Path | None = None) -> Path:
+    """The engine folder links name (D7): `<opt>/engine/current` when the
+    instance at `home` (else the pointer's) adopts one, else ENGINE_HOME."""
+    path = Path(home) / release.FILE_NAME if home else None
+    return release.stable_dir("engine", ENGINE_HOME, path)
+
+
 def _skills_under(base: Path) -> dict:
     return {
         name: base / "skills" / name
@@ -239,7 +247,7 @@ def skill_sources(home: Path | None, overrides: tuple | list = ()) -> dict:
     """
     offers = [
         ("instance", _skills_under(Path(home)) if home else {}),
-        ("engine", _skills_under(ENGINE_HOME)),
+        ("engine", _skills_under(engine_dir(home))),
     ]
     try:
         chosen = roles.pick("skill", offers, overrides)
@@ -270,7 +278,10 @@ def skill_roots(home: Path | None) -> list:
     An agent's own `skills/` is added per agent by link_skills.
     """
     roots = [Path(home) / "skills"] if home else []
-    return roots + [ENGINE_HOME / "skills"]
+    # The running engine's too: links made before adoption point there.
+    return roots + list(
+        dict.fromkeys([engine_dir(home) / "skills", ENGINE_HOME / "skills"])
+    )
 
 
 def validate_skills(roster: dict, sources: dict | None = None) -> dict:
@@ -1022,7 +1033,9 @@ def check() -> list:
     if loaded.home != ENGINE_HOME and not (
         bin_link.is_symlink() and bin_link.resolve() == ENGINE_HOME / "bin"
     ):
-        problems.append(f"{bin_link} should be a symlink to {ENGINE_HOME / 'bin'}")
+        problems.append(
+            f"{bin_link} should be a symlink to {engine_dir(loaded.home) / 'bin'}"
+        )
     for org, record in loaded.data["orgs"].items():
         if "persona_titles" in (record or {}) and not isinstance(
             record["persona_titles"], bool

@@ -49,7 +49,9 @@ def link_problems(home: Path, wanted: dict) -> list:
             )
         elif not target.exists():
             problems.append(f"{name}: broken")
-        elif target.resolve() != Path(folder).resolve():
+        elif target.readlink() != Path(folder).expanduser().absolute():
+            # By the link's own text: one to a version folder instead of
+            # `current` resolves the same today and goes stale on adoption.
             problems.append(f"{name}: points elsewhere")
     return problems
 
@@ -83,12 +85,14 @@ def link_agent(home: Path, wanted: dict, roots: list) -> list:
     actions = []
     for name, folder in wanted.items():
         target = skills / name
-        chosen = Path(folder).resolve()
+        # Unresolved (D7): a link to <opt>/engine/current/skills/x follows
+        # each adoption; a resolved one would pin today's version.
+        chosen = Path(folder).expanduser().absolute()
         if target.exists() and not target.is_symlink():
             raise LinkError(
                 f"{target} is a real folder; move it before linking {name}."
             )
-        if target.is_symlink() and target.exists() and target.resolve() == chosen:
+        if target.is_symlink() and target.exists() and target.readlink() == chosen:
             exclude(home, name)
             continue
         target.unlink(missing_ok=True)

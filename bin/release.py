@@ -129,6 +129,20 @@ def product_dir(name: str, data: dict | None) -> Path | None:
     return opt_dir(data) / name / CURRENT
 
 
+def stable_dir(name: str, running: Path, path: Path | None = None) -> Path:
+    """The folder to write into units and links for a product (D7): the one
+    release.json adopts (`<opt>/<product>/current`, or its `dev` checkout),
+    left unresolved so a flip of `current` moves them all at once. `running`
+    (the code's own folder) when nothing is adopted, release.json is
+    malformed (the doctor reports it) or the adopted folder is missing: a
+    broken `current` must not leave units pointing at nothing."""
+    try:
+        adopted = product_dir(name, read(path))
+    except ReleaseError:
+        adopted = None
+    return adopted if adopted is not None and adopted.is_dir() else running
+
+
 def source_dir(name: str, data: dict | None, engine_dir: Path) -> Path:
     """The product's source repo: release.json's `source`, else the folder
     beside the engine's (today's layout)."""

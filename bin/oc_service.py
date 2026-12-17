@@ -605,10 +605,12 @@ def install(
     runner=None,
 ) -> dict:
     """Write the units and the env file, then enable them. Idempotent."""
-    here = Path(__file__).resolve().parent
+    # D7: the units name <opt>/engine/current when the engine is adopted, so
+    # adopting is a flip and a restart, never a re-render.
+    current = instance.current()
+    here = instance.engine_dir(current.home) / "bin"
     service = service or here / "oc_service.py"
     serve = serve or here / "oc_serve.py"
-    current = instance.current()
     # The unit must carry an absolute path: a bare name only works if the user
     # manager's PATH happens to find it, and that is the gap this closes.
     opencode_bin = opencode_bin or str(instance.require_opencode_bin(current))

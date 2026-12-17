@@ -2,7 +2,7 @@ import os
 import re
 from pathlib import Path
 
-from instance import InstanceError
+from instance import InstanceError, engine_dir
 
 from .core import AMBER, GREEN, RED, Context, Result, agents, read_json
 
@@ -33,7 +33,7 @@ def check_instance(ctx: Context) -> list:
         if not (link.is_symlink() and link.resolve() == ctx.engine_home / "bin"):
             results.append(Result(
                 "instance", RED, f"{link} is not a link to the engine's bin",
-                fix=f"ln -sfn {ctx.engine_home / 'bin'} {link}",
+                fix=f"ln -sfn {engine_dir(ctx.home) / 'bin'} {link}",
             ))  # fmt: skip
     return results
 

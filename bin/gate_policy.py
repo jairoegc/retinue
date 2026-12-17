@@ -66,7 +66,6 @@ REFUSED_PROGRAMS = {"t3": "T3 Code's CLI"}
 OPENCODE_ACCOUNTS_DIR = product.data_dir() / "opencode"
 # The agent mailbox (mailbox.MAILBOX_FILE; a test keeps them equal).
 MAILBOX_FILE = product.state_dir() / "mailbox.sqlite3"
-MAILBOX_SCRIPT = ENGINE_HOME / "bin" / "mailbox.py"
 REGENERATE = f"python3 {ENGINE_HOME / 'bin' / 'gate_policy.py'} write"
 
 
@@ -114,6 +113,12 @@ def _jsonable_table(table: list) -> list:
             scripts = {path: sorted(free) for path, free in gated.items()}
             out.append({"folder": str(folder), "scripts": scripts})
     return out
+
+
+def mailbox_script(home: Path) -> Path:
+    """Through `current` when the engine is adopted (D7): the gate resolves
+    it at each check, so an adoption needs no new policy."""
+    return instance.engine_dir(home) / "bin" / "mailbox.py"
 
 
 def sources(home: Path) -> dict:
@@ -202,7 +207,7 @@ def generate(home: Path) -> dict:
         "protected": protected(),
         "front_end_stores": FRONT_END_STORES,
         "refused_programs": REFUSED_PROGRAMS,
-        "addons": {"twg": {}, "mailbox": {"script": str(MAILBOX_SCRIPT)}},
+        "addons": {"twg": {}, "mailbox": {"script": str(mailbox_script(home))}},
         "approval_cards": loaded.data["services"]["gate"].get("approval_cards") is True,
         "session_check": product.NAME,
     }
