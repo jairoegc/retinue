@@ -2,7 +2,7 @@
 
 ## Context
 
-Delegation accounts are per provider and org (`copilot-nidatech`, ...),
+Delegation accounts are per provider and org (`copilot-acme`, ...),
 each with its own login store and cache. The server account is separate.
 On 2026-12-14, after a fresh Copilot login, `gpt-6.1-terra` reached GitHub
 from a delegation account (quota error), while `auto` failed locally with

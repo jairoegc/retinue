@@ -19,10 +19,10 @@
 - [x] 3.1 Integration test (skipped without bwrap): an `eval` push against a local bare remote lands nothing; a write in the working folder succeeds.
 - [x] 3.1c Extend 3.1 to all 11 spike evasions and a commit in the working folder.
 - [x] 3.1b Prove each provider runs sandboxed: claude-agent (its org login bound writable), deepseek, github-copilot, local; one short prompt each in a scratch account.
-  - 2026-12-14: github-copilot, after the operator's copilot-nidatech login, reached and authenticated from inside the sandbox; GitHub answered "exceeded your monthly quota" (seat quota, not the sandbox).
-  - 2026-12-09, forced on in memory: claude-agent/haiku, deepseek/deepseek-flash and local/gpt-oss-20b answered from inside the sandbox (canary inside too). github-copilot fails with and without the sandbox: the copilot-nidatech account has no login yet (`oc_auth.py --account copilot --org nidatech`, operator).
+  - 2026-12-14: github-copilot, after the operator's copilot login for the work org, reached and authenticated from inside the sandbox; GitHub answered "exceeded your monthly quota" (seat quota, not the sandbox).
+  - 2026-12-09, forced on in memory: claude-agent/haiku, deepseek/deepseek-flash and local/gpt-oss-20b answered from inside the sandbox (canary inside too). github-copilot fails with and without the sandbox: the work org's copilot account has no login yet (`oc_auth.py --account copilot --org <org>`, operator).
 - [x] 3.2 Doctor check: sandbox on or off, bwrap version, probe result.
 - [x] 3.3 Replay one delegation per agent and each scheduled routine with the switch on in a scratch instance; list any write that breaks.
-  - 2026-12-14, forced on in memory, then live: a granted write and read on the Windows-mounted Compras folder, a mailbox post, `uv run` with openpyxl (admin) and a twg Jira read (context@nidatech) all work; dev agents have no shell in delegations, so their shell steps are refused the same with the sandbox on or off. The scheduled routine's first sandboxed run is its next calendar run.
+  - 2026-12-14, forced on in memory, then live: a granted write and read on a Windows-mounted shared folder, a mailbox post, `uv run` with openpyxl (admin) and a twg Jira read (the work org's context agent) all work; dev agents have no shell in delegations, so their shell steps are refused the same with the sandbox on or off. The scheduled routine's first sandboxed run is its next calendar run.
 - [x] 3.4 Turn the switch on in the operator's instance after 3.3 is clean (operator decision).
   - 2026-12-14, operator: on in the instance; the gate policy regenerated in the same script.

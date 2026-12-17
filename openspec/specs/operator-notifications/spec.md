@@ -52,14 +52,14 @@ most 300 characters, without attachments.
 - **WHEN** a new org is added to the instance after `*` was approved for ntfy
 - **THEN** its notifications carry the body without another approvals edit
 
-#### Scenario: Nidatech escalation
-- **WHEN** `integrations-kabam2mqtt@nidatech` escalates and no channel is
-  approved for Nidatech `internal`
+#### Scenario: Work-org escalation
+- **WHEN** `integrations-sensors@acme` escalates and no channel is
+  approved for acme `internal`
 - **THEN** the notification reads like "Escalation from
-  integrations-kabam2mqtt@nidatech, t-32" with a link, and no message text
+  integrations-sensors@acme, t-32" with a link, and no message text
 
 #### Scenario: Personal routine with approved text
-- **WHEN** the admin's `lista-aseo` routine answers `NOTIFY` and ntfy is
+- **WHEN** the admin's `chores` routine answers `NOTIFY` and ntfy is
   approved for the `agents` org's `personal` class
 - **THEN** the notification includes the routine's first line, cut to the
   body limit
