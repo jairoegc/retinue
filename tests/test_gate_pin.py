@@ -155,7 +155,9 @@ def test_an_installed_gate_off_the_pin_or_changed_is_a_mismatch(pair, tmp_path):
     install = install_of(checkout, tmp_path / "opt/gate/x")
     (install / "VERSION").write_text("0.2.0\n")
     (install / "gate/common.py").write_text("other\n")
-    head, drift = gate_pin.compare(engine, environ={gate_pin.GATE_DIR_ENV: str(install)})
+    head, drift = gate_pin.compare(
+        engine, environ={gate_pin.GATE_DIR_ENV: str(install)}
+    )
     assert not head[0] and "gate install at 0.2.0" in head[1]
     assert "the engine pins 0.1.0" in head[1]
     assert not drift[0] and "gate/common.py" in drift[1]
@@ -167,3 +169,25 @@ def test_runs_bundled_only_when_no_gate_is_found(pair, tmp_path):
     assert not gate_pin.runs_bundled(environ={}, engine_dir=engine)
     missing = {gate_pin.GATE_DIR_ENV: str(tmp_path / "none")}
     assert gate_pin.runs_bundled(environ=missing, engine_dir=engine)
+
+
+def test_gate_dir_order_env_then_release_then_beside_the_engine(tmp_path):
+    engine = tmp_path / "agents/retinue"
+    rel = tmp_path / "release.json"
+    beside = tmp_path / "agents/retinue-gate"
+    assert gate_pin.gate_dir({}, engine, release_file=rel) == beside
+    gate = {"version": "0.3.4", "commit": "c" * 40}
+    rel.write_text(
+        json.dumps({"opt": str(tmp_path / "opt"), "products": {"gate": gate}})
+    )
+    assert (
+        gate_pin.gate_dir({}, engine, release_file=rel) == tmp_path / "opt/gate/current"
+    )
+    rel.write_text(
+        json.dumps({"products": {"gate": {**gate, "dev": str(tmp_path / "src")}}})
+    )
+    assert gate_pin.gate_dir({}, engine, release_file=rel) == tmp_path / "src"
+    env = {gate_pin.GATE_DIR_ENV: str(tmp_path / "env")}
+    assert gate_pin.gate_dir(env, engine, release_file=rel) == tmp_path / "env"
+    rel.write_text("{")  # malformed: falls back, the doctor reports it
+    assert gate_pin.gate_dir({}, engine, release_file=rel) == beside

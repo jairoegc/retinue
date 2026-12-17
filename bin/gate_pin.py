@@ -29,6 +29,8 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
+import release
+
 ENGINE_DIR = Path(__file__).resolve().parent.parent
 PIN_FILE = ENGINE_DIR / "gate.pin.json"
 GATE_DIR_ENV = "RETINUE_GATE_DIR"
@@ -53,11 +55,21 @@ def _run(cmd: list) -> tuple:
     return done.returncode, done.stdout
 
 
-def gate_dir(environ=os.environ, engine_dir: Path = ENGINE_DIR) -> Path:
+def gate_dir(
+    environ=os.environ, engine_dir: Path = ENGINE_DIR, release_file: Path | None = None
+) -> Path:
+    """The gate repo or install: $RETINUE_GATE_DIR, else the one release.json
+    adopts (its `dev` checkout or `<opt>/gate/current`), else the folder
+    beside the engine. A malformed release.json falls through to the last;
+    the doctor reports it."""
     override = environ.get(GATE_DIR_ENV)
-    return (
-        Path(override).expanduser() if override else engine_dir.parent / "retinue-gate"
-    )
+    if override:
+        return Path(override).expanduser()
+    try:
+        adopted = release.product_dir("gate", release.read(release_file))
+    except release.ReleaseError:
+        adopted = None
+    return adopted or engine_dir.parent / release.PRODUCTS["gate"]
 
 
 def live_gate_dir(environ=os.environ, engine_dir: Path = ENGINE_DIR) -> Path:
@@ -194,8 +206,10 @@ def _compare_install(engine_dir: Path, install: Path, pin: dict, run: Run) -> li
     else:
         answers = [(
             False,
-            f"gate install at {version or 'unknown'} in {install}, "
-            f"the engine pins {pin['version']} ({pin['commit'][:7]})",
+            (
+                f"gate install at {version or 'unknown'} in {install}, "
+                f"the engine pins {pin['version']} ({pin['commit'][:7]})"
+            ),
         )]  # fmt: skip
     answers.append(_drift_answer(install_drift(engine_dir, install, run)))
     return answers
