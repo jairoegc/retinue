@@ -1,0 +1,324 @@
+# ----------------------------------------------------------------------------
+#  FILE     adopt.py
+#  PURPOSE  Make an installed release the one that runs: canary, flip, record.
+#  PART OF  retinue
+#  CREATED  2026-12-17
+# ----------------------------------------------------------------------------
+#  WHY      engine-release-install D2/D4/D6/D7: units, links and the gate's
+#           folder name <opt>/<product>/current. Adopting a version is one
+#           symlink flip after its canary passes; rollback is the flip back.
+#           Nothing is re-rendered, so a rollback can't fail half-way.
+#  READ     release.json (release.py) records the adopted version and the
+#           history; install.py makes a version folder when it is missing.
+#           Restarts only on --restart; the OpenCode server unit needs
+#           --restart-server too, because restarting it ends live sessions.
+#  GOTCHA   A failed canary leaves `current` and release.json untouched.
+#           The gate and the engine must agree: the engine's gate.pin.json
+#           names the gate version it works with.
+# ----------------------------------------------------------------------------
+"""Adopt an installed release of a product.
+
+Usage:
+    python3 bin/adopt.py <product> <version>    # install if missing, canary, flip
+    python3 bin/adopt.py <product> --previous   # flip back to the last adopted
+    python3 bin/adopt.py <product> --dev <dir>  # run a checkout on purpose
+    python3 bin/adopt.py <product> --no-dev     # back to the adopted version
+  options: --opt DIR --source DIR --restart [--restart-server]
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from collections.abc import Callable
+from datetime import datetime, timezone
+from pathlib import Path
+
+import install
+import product
+import release
+
+ENGINE_DIR = Path(__file__).resolve().parent.parent
+SERVER_UNIT = product.unit("opencode.service")
+# The units that load a product's code and must restart to run a new version.
+# Timers and per-run job units start fresh each time and need nothing.
+UNITS = {
+    "engine": [SERVER_UNIT],
+    "gate": [SERVER_UNIT],
+    "pets": [product.unit("pets-pulse.service")],
+    "cast": [],
+}
+HISTORY_KEEP = 10
+
+Canary = Callable[[Path], tuple]  # (ok, reason)
+
+
+class AdoptError(RuntimeError):
+    """Adoption refused or failed; `current` was not moved."""
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _python(args: list, prefix: list = (), run=subprocess.run) -> tuple:
+    # -E -s as the units run it: -I would also drop the script's own folder.
+    done = run(
+        [*prefix, sys.executable, "-E", "-s", *args],
+        check=False, capture_output=True, text=True, timeout=300,
+    )  # fmt: skip
+    last = (done.stdout + done.stderr).strip().splitlines()
+    return done.returncode, last[-1] if last else ""
+
+
+def _pin_version(engine: Path) -> str | None:
+    try:
+        return json.loads((engine / "gate.pin.json").read_text())["version"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+INSTANCE_SKIP = shutil.ignore_patterns(".git", "bin", ".wt--*", "node_modules", "__pycache__")  # fmt: skip
+
+
+def engine_box(new: Path, scratch: Path, instance_home: Path) -> list:
+    """The argv prefix that runs the new engine against a scratch copy of
+    the instance (its `bin` -> the new engine), under bwrap: the real files
+    read-only, the product's config/state/data folders replaced by scratch
+    ones, no network. The live pointer can't be repointed, so it is hidden."""
+    inst = scratch / "instance"
+    shutil.copytree(instance_home, inst, ignore=INSTANCE_SKIP, symlinks=True)
+    (inst / "bin").symlink_to(new / "bin")
+    box = ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
+           "--bind", str(scratch), str(scratch)]  # fmt: skip
+    for live, name in (
+        (product.config_dir(), "config"),
+        (product.state_dir(), "state"),
+        (product.data_dir(), "data"),
+    ):
+        (scratch / name).mkdir()
+        if live.is_dir():
+            box += ["--bind", str(scratch / name), str(live)]
+    (scratch / "config" / "instance").symlink_to(inst)
+    secrets = Path.home() / ".secrets"
+    if secrets.exists():
+        box += ["--tmpfs", str(secrets)]
+    return box + ["--unshare-net", "--die-with-parent", "--chdir", str(inst)]
+
+
+def canary_engine(new: Path) -> tuple:
+    import instance
+
+    if not shutil.which("bwrap"):
+        return False, "bwrap is missing: the engine canary runs in a sandbox"
+    scratch = Path(tempfile.mkdtemp(prefix="adopt-engine-canary-"))
+    try:
+        box = engine_box(new, scratch, instance.resolve_pointer(instance.DEFAULT_POINTER))  # fmt: skip
+        code, last = _python([str(new / "bin" / "instance.py"), "check"], prefix=box)
+        if code != 0:
+            return False, f"instance.py check failed: {last}"
+        code, last = _python([str(new / "bin" / "doctor.py"), "--area", "instance"], prefix=box)  # fmt: skip
+        if code not in (0, 1):
+            return False, f"doctor.py --area instance crashed: {last}"
+        return True, "instance check and doctor ran from the new engine, sandboxed"
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
+def canary_gate(new: Path) -> tuple:
+    import instance
+    import opencode_gate
+
+    try:
+        oc = instance.require_opencode_bin()
+    except instance.InstanceError as exc:
+        return False, str(exc)
+    verdict = opencode_gate.gate_live(str(oc), new / "gate" / "opencode")
+    return verdict.live, verdict.reason
+
+
+def canary_pets(new: Path) -> tuple:
+    code, last = _python([str(new / "pulse" / "pulse.py")])
+    # No arguments prints the usage and exits 2: the script loads.
+    return (code == 2, "the pulse loads") if code == 2 else (False, f"pulse: {last}")
+
+
+def canary_cast(new: Path) -> tuple:
+    import cast
+
+    cards = 0
+    for folder in sorted(p for p in new.iterdir() if p.is_dir() and not p.name.startswith(".")):  # fmt: skip
+        for card in sorted(folder.glob("*.md")):
+            if card.name.upper() == "README.MD":
+                continue
+            try:
+                cast.load_card(folder, card.stem)
+            except cast.CastError as exc:
+                return False, str(exc)
+            cards += 1
+    return (cards > 0, f"{cards} cards parse") if cards else (False, "no cards")
+
+
+CANARIES: dict = {
+    "engine": canary_engine,
+    "gate": canary_gate,
+    "pets": canary_pets,
+    "cast": canary_cast,
+}
+
+
+def check_pair(name: str, new: Path, data: dict | None, engine_dir: Path) -> None:
+    """The engine's gate pin and the gate's version must agree."""
+    products = (data or {}).get("products", {})
+    if name == "gate":
+        engine = release.product_dir("engine", data) if "engine" in products else None
+        want = _pin_version(engine or engine_dir)
+        got = (new / "VERSION").read_text().strip() if (new / "VERSION").exists() else None  # fmt: skip
+        if want and got != want:
+            raise AdoptError(f"the engine pins gate {want}; this is {got or 'unversioned'}")  # fmt: skip
+    if name == "engine" and "gate" in products:
+        want = _pin_version(new)
+        got = products["gate"]["version"]
+        if want and got != want:
+            raise AdoptError(f"this engine pins gate {want}; gate {got} is adopted: adopt the gate first or with it")  # fmt: skip
+
+
+def flip(link: Path, version: str) -> None:
+    """Point `link` at the sibling folder `version`, atomically."""
+    tmp = link.with_name(f".{link.name}.{os.getpid()}")
+    tmp.unlink(missing_ok=True)
+    tmp.symlink_to(version)
+    os.replace(tmp, link)
+
+
+def restart(units: list, allow_server: bool, run=subprocess.run) -> list:
+    """Restart units; the server only when allowed. Returns lines to show."""
+    lines = []
+    for unit in units:
+        if unit == SERVER_UNIT and not allow_server:
+            lines.append(f"not restarted (ends live sessions): systemctl --user restart {unit}")  # fmt: skip
+            continue
+        done = run(["systemctl", "--user", "restart", unit], check=False, capture_output=True, text=True)  # fmt: skip
+        lines.append(f"restarted {unit}" if done.returncode == 0 else f"restart {unit} failed: {done.stderr.strip()}")  # fmt: skip
+    return lines
+
+
+def adopt(
+    name: str,
+    version: str,
+    *,
+    release_file: Path,
+    engine_dir: Path = ENGINE_DIR,
+    source: Path | None = None,
+    opt: Path | None = None,
+    canaries: dict = CANARIES,
+    installer=install.install,
+) -> dict:
+    """Install if missing, run the canary, flip `current`, record. Returns
+    the product's new release.json entry."""
+    data = release.read(release_file) or {"products": {}}
+    if opt is not None:
+        data["opt"] = str(opt)
+    root = release.opt_dir(data) / name
+    new = root / version
+    if not new.exists():
+        src = source or release.source_dir(name, data, engine_dir)
+        try:
+            installer(name, f"v{version}", src, release.opt_dir(data))
+        except install.InstallError as exc:
+            raise AdoptError(str(exc)) from exc
+        source = src
+    marker = json.loads((new / install.MARKER).read_text())
+    check_pair(name, new, data, engine_dir)
+    ok, reason = canaries[name](new)
+    if not ok:
+        raise AdoptError(f"canary failed, nothing changed: {reason}")
+    old = data["products"].get(name)
+    history = list((old or {}).get("history", []))
+    if old and old["version"] != version:
+        history.append({"version": old["version"], "commit": old["commit"], "until": _now()})  # fmt: skip
+    entry = {
+        "version": version,
+        "commit": marker["commit"],
+        "source": str(source or (old or {}).get("source") or marker.get("source")),
+        "dev": (old or {}).get("dev"),
+        "history": history[-HISTORY_KEEP:],
+    }
+    flip(root / release.CURRENT, version)
+    data["products"][name] = entry
+    release.write(data, release_file)
+    return entry
+
+
+def previous(name: str, *, release_file: Path, **kw) -> dict:
+    """Adopt the last version in history (its canary runs again)."""
+    data = release.read(release_file)
+    entry = (data or {}).get("products", {}).get(name)
+    if not entry or not entry.get("history"):
+        raise AdoptError(f"no earlier {name} version recorded")
+    back = entry["history"][-1]["version"]
+    done = adopt(name, back, release_file=release_file, **kw)
+    # adopt() appended the version rolled back from; the one rolled back to
+    # is now current, so it leaves the history (it sits just before).
+    del done["history"][-2]
+    data = release.read(release_file)
+    data["products"][name] = done
+    release.write(data, release_file)
+    return done
+
+
+def set_dev(name: str, checkout: Path | None, *, release_file: Path) -> dict:
+    data = release.read(release_file)
+    entry = (data or {}).get("products", {}).get(name)
+    if entry is None:
+        raise AdoptError(f"adopt a {name} version first; dev overrides an adopted one")
+    if checkout is not None and not checkout.is_dir():
+        raise AdoptError(f"{checkout} is not a folder")
+    entry["dev"] = str(checkout) if checkout else None
+    release.write(data, release_file)
+    return entry
+
+
+def main(argv: list | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("product", choices=sorted(release.PRODUCTS))
+    what = parser.add_mutually_exclusive_group(required=True)
+    what.add_argument("version", nargs="?")
+    what.add_argument("--previous", action="store_true")
+    what.add_argument("--dev", type=Path)
+    what.add_argument("--no-dev", action="store_true")
+    parser.add_argument("--opt", type=Path)
+    parser.add_argument("--source", type=Path)
+    parser.add_argument("--restart", action="store_true")
+    parser.add_argument("--restart-server", action="store_true")
+    args = parser.parse_args(argv)
+    path = release.default_file()
+    try:
+        if args.dev or args.no_dev:
+            entry = set_dev(args.product, args.dev and args.dev.expanduser().resolve(), release_file=path)  # fmt: skip
+            print(f"{args.product} runs from {entry['dev'] or 'its adopted version ' + entry['version']}")  # fmt: skip
+        elif args.previous:
+            entry = previous(args.product, release_file=path, source=args.source, opt=args.opt)  # fmt: skip
+            print(f"rolled {args.product} back to {entry['version']}")
+        else:
+            version = args.version.removeprefix("v")
+            entry = adopt(args.product, version, release_file=path, source=args.source, opt=args.opt)  # fmt: skip
+            print(f"adopted {args.product} {entry['version']} ({entry['commit'][:7]})")
+    except (AdoptError, release.ReleaseError) as exc:
+        print(f"adopt: {exc}", file=sys.stderr)
+        return 1
+    units = UNITS[args.product]
+    if units and args.restart:
+        print("\n".join(restart(units, args.restart_server)))
+    elif units:
+        print("restart to run it: " + ", ".join(units) + " (--restart)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

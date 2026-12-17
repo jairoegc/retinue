@@ -2505,6 +2505,46 @@ def test_fallbacks_this_week_are_amber(world, with_front_end):
     )
 
 
+def release_rows(world) -> list:
+    from doctor_checks.instance import check_release
+
+    rows = check_release(world["ctx"])
+    # It runs inside the instance area.
+    assert all(r in by_area(doctor.run_checks(world["ctx"]), "instance") for r in rows)
+    return rows
+
+
+def test_no_release_json_says_nothing(world):
+    assert release_rows(world) == []
+
+
+def test_release_json_states_are_green_red_and_amber(world):
+    # engine-release-install 2.4: current at the adopted version is green,
+    # current elsewhere red, a dev checkout amber.
+    opt = world["tmp"] / "opt"
+    (opt / "gate/0.2.0").mkdir(parents=True)
+    (opt / "gate/current").symlink_to("0.2.0")
+    (opt / "pets/0.1.0").mkdir(parents=True)
+    (opt / "pets/current").symlink_to("0.0.9")
+    entry = {"commit": "c" * 40}
+    (world["home"] / "release.json").write_text(json.dumps({"opt": str(opt), "products": {
+        "gate": {**entry, "version": "0.2.0"},
+        "pets": {**entry, "version": "0.1.0"},
+        "cast": {**entry, "version": "0.1.0", "dev": "/src/casts"},
+    }}))  # fmt: skip
+    rows = {r.evidence.split()[0]: r for r in release_rows(world)}
+    assert rows["gate"].status == "green"
+    assert rows["pets"].status == "red" and "points at 0.0.9" in rows["pets"].evidence
+    assert "adopt.py pets 0.1.0" in rows["pets"].fix
+    assert rows["cast"].status == "amber" and "--no-dev" in rows["cast"].fix
+
+
+def test_a_malformed_release_json_is_red(world):
+    (world["home"] / "release.json").write_text("{")
+    (row,) = release_rows(world)
+    assert row.status == "red" and "not JSON" in row.evidence
+
+
 def test_a_gate_off_its_pin_is_amber_with_the_fix(world, monkeypatch):
     import gate_pin
 

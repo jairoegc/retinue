@@ -1,3 +1,4 @@
+import os
 import re
 from pathlib import Path
 
@@ -26,6 +27,7 @@ def check_instance(ctx: Context) -> list:
                 "instance", RED, f"prompts/{name}.txt missing",
                 fix=f"write {ctx.home}/prompts/{name}.txt (see instance.example)",
             ))  # fmt: skip
+    results += check_release(ctx)
     if ctx.home != ctx.engine_home:
         link = ctx.home / "bin"
         if not (link.is_symlink() and link.resolve() == ctx.engine_home / "bin"):
@@ -33,6 +35,42 @@ def check_instance(ctx: Context) -> list:
                 "instance", RED, f"{link} is not a link to the engine's bin",
                 fix=f"ln -sfn {ctx.engine_home / 'bin'} {link}",
             ))  # fmt: skip
+    return results
+
+
+def check_release(ctx: Context) -> list:
+    """release.json (engine-release-install 2.4): readable, each adopted
+    version is what `current` points at, and a dev checkout is amber."""
+    import release
+
+    path = ctx.home / release.FILE_NAME
+    try:
+        data = release.read(path)
+    except release.ReleaseError as exc:
+        return [Result(
+            "instance", RED, f"{exc}: the gate falls back to the folder beside the engine",
+            fix=f"fix {path} (see bin/release.py), or roll back with git",
+        )]  # fmt: skip
+    if data is None:
+        return []
+    results = []
+    for name, entry in sorted(data["products"].items()):
+        if entry.get("dev"):
+            results.append(Result(
+                "instance", AMBER, f"{name} runs from the checkout {entry['dev']}, not a release",
+                fix=f"python3 bin/adopt.py {name} --no-dev",
+            ))  # fmt: skip
+            continue
+        current = release.opt_dir(data) / name / release.CURRENT
+        target = os.readlink(current) if current.is_symlink() else None
+        if target != entry["version"] or not current.exists():
+            results.append(Result(
+                "instance", RED,
+                f"{name} {entry['version']} is adopted, but {current} points at {target or 'nothing'}",
+                fix=f"python3 bin/adopt.py {name} {entry['version']}",
+            ))  # fmt: skip
+        else:
+            results.append(Result("instance", GREEN, f"{name} {entry['version']} adopted and current"))  # fmt: skip
     return results
 
 
