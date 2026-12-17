@@ -2522,6 +2522,18 @@ def test_a_gate_off_its_pin_is_amber_with_the_fix(world, monkeypatch):
     assert "gate_pin.py set" in pins[0].fix
 
 
+def test_the_engines_bundled_gate_running_is_red(world, monkeypatch, tmp_path):
+    # engine-release-install F1: no gate found, the engine's old copy runs.
+    monkeypatch.setenv("RETINUE_GATE_DIR", str(tmp_path / "no-gate"))
+    rows = [
+        r
+        for r in by_area(doctor.run_checks(world["ctx"]), "gate")
+        if "older gate/" in r.evidence
+    ]
+    assert [r.status for r in rows] == ["red"]
+    assert "RETINUE_GATE_DIR" in rows[0].fix
+
+
 def test_a_gate_checkout_with_uncommitted_changes_is_amber_with_its_fix(
     world, monkeypatch
 ):

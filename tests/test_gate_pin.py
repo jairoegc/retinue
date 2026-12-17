@@ -119,3 +119,51 @@ def test_the_live_gate_is_the_checkout_else_the_engines_copy(pair, tmp_path):
     assert gate_pin.live_gate_dir(environ={}, engine_dir=engine) == checkout / "gate"
     missing = {gate_pin.GATE_DIR_ENV: str(tmp_path / "none")}
     assert gate_pin.live_gate_dir(environ=missing, engine_dir=engine) == engine / "gate"
+
+
+def install_of(repo: Path, dest: Path) -> Path:
+    """A `git archive` copy of HEAD: the tree, no .git (engine-release-install)."""
+    dest.mkdir(parents=True)
+    tar = subprocess.run(
+        ["git", "archive", "HEAD"], cwd=repo, env=ENV, check=True, capture_output=True
+    ).stdout
+    subprocess.run(["tar", "-x", "-C", str(dest)], input=tar, check=True)
+    return dest
+
+
+def test_an_installed_gate_at_the_pin_is_clean(pair, tmp_path):
+    engine, checkout = pair
+    (checkout / "VERSION").write_text("0.1.0\n")
+    git(checkout, "add", "-A")
+    git(checkout, "commit", "-qm", "v")
+    git(checkout, "tag", "-f", "-a", "v0.1.0", "-m", "v")
+    gate_pin.set_pin(engine, environ={})
+    install = install_of(checkout, tmp_path / "opt/gate/0.1.0")
+    env = {gate_pin.GATE_DIR_ENV: str(install)}
+    head, drift = gate_pin.compare(engine, environ=env)
+    assert head == (True, f"gate install at the pin (0.1.0) in {install}")
+    assert drift[0], drift
+    # An installed engine (no .git) reads its own files the same way.
+    copy = install_of(engine, tmp_path / "opt/engine/0.1.0")
+    (copy / "gate.pin.json").write_text((engine / "gate.pin.json").read_text())
+    assert all(a[0] for a in gate_pin.compare(copy, environ=env))
+
+
+def test_an_installed_gate_off_the_pin_or_changed_is_a_mismatch(pair, tmp_path):
+    engine, checkout = pair
+    gate_pin.set_pin(engine, environ={})
+    install = install_of(checkout, tmp_path / "opt/gate/x")
+    (install / "VERSION").write_text("0.2.0\n")
+    (install / "gate/common.py").write_text("other\n")
+    head, drift = gate_pin.compare(engine, environ={gate_pin.GATE_DIR_ENV: str(install)})
+    assert not head[0] and "gate install at 0.2.0" in head[1]
+    assert "the engine pins 0.1.0" in head[1]
+    assert not drift[0] and "gate/common.py" in drift[1]
+    assert "cover.test.ts" not in drift[1]
+
+
+def test_runs_bundled_only_when_no_gate_is_found(pair, tmp_path):
+    engine, _ = pair
+    assert not gate_pin.runs_bundled(environ={}, engine_dir=engine)
+    missing = {gate_pin.GATE_DIR_ENV: str(tmp_path / "none")}
+    assert gate_pin.runs_bundled(environ=missing, engine_dir=engine)

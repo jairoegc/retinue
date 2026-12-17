@@ -34,6 +34,7 @@ PIN_FILE = ENGINE_DIR / "gate.pin.json"
 GATE_DIR_ENV = "RETINUE_GATE_DIR"
 # Engine files under gate/ the gate repo doesn't carry: plugin tests that
 # need the engine's policy generator.
+SKIP_DIRS = {"__pycache__", "node_modules", ".pytest_cache"}
 ENGINE_ONLY = {
     "gate/opencode/cover.test.ts",
     "gate/opencode/unknown_tools.test.ts",
@@ -77,10 +78,45 @@ def read_pin(path: Path = PIN_FILE) -> dict | None:
     return data if ok else None
 
 
+def is_install(folder: Path) -> bool:
+    """An installed copy (`git archive` of a tag): no .git, file or folder."""
+    return not (Path(folder) / ".git").exists()
+
+
+def _files(folder: Path) -> list:
+    """Files under folder/gate as repo paths, skipping build leftovers."""
+    root = Path(folder)
+    return sorted(
+        str(p.relative_to(root))
+        for p in (root / "gate").rglob("*")
+        if p.is_file() and not set(p.relative_to(root).parts) & SKIP_DIRS
+    )
+
+
 def tracked(engine_dir: Path, run: Run = _run) -> list:
-    """The engine's tracked files under gate/, as repo paths."""
+    """The engine's tracked files under gate/, as repo paths. An installed
+    engine has no git: every file it carries is tracked."""
+    if is_install(engine_dir):
+        return _files(engine_dir)
     code, out = run(["git", "-C", str(engine_dir), "ls-files", "gate"])
     return sorted(out.split()) if code == 0 else []
+
+
+def install_drift(engine_dir: Path, install: Path, run: Run = _run) -> list:
+    """Paths where the engine's gate/ differs from an installed gate's, by
+    bytes: the install is the pinned tag's tree, so no git is needed."""
+    theirs = set(_files(install))
+    ours = {p for p in tracked(engine_dir, run) if p not in ENGINE_ONLY}
+    differ = theirs ^ ours
+    for path in theirs & ours:
+        if (engine_dir / path).read_bytes() != (install / path).read_bytes():
+            differ.add(path)
+    return sorted(differ)
+
+
+def runs_bundled(environ=os.environ, engine_dir: Path = ENGINE_DIR) -> bool:
+    """True when no gate is found and the engine's own older gate/ runs."""
+    return live_gate_dir(environ, engine_dir) != gate_dir(environ, engine_dir) / "gate"
 
 
 def drift(engine_dir: Path, checkout: Path, commit: str, run: Run = _run) -> list:
@@ -117,6 +153,8 @@ def compare(
         return [
             (False, f"gate {pin['version']} pinned, but no gate checkout at {checkout}")
         ]
+    if is_install(checkout):
+        return _compare_install(engine_dir, checkout, pin, run)
     answers = []
     code, head = run(["git", "-C", str(checkout), "rev-parse", "HEAD"])
     head = head.strip() if code == 0 else ""
@@ -140,16 +178,36 @@ def compare(
         )
         answers.append((False, line, fix))
     differ = drift(engine_dir, checkout, pin["commit"], run)
+    answers.append(_drift_answer(differ))
+    return answers
+
+
+def _compare_install(engine_dir: Path, install: Path, pin: dict, run: Run) -> list:
+    """An installed gate has no HEAD and no working tree: its VERSION file
+    says which tag it is, and its files are compared by bytes."""
+    try:
+        version = (install / "VERSION").read_text().strip()
+    except OSError:
+        version = ""
+    if version == pin["version"]:
+        answers = [(True, f"gate install at the pin ({version}) in {install}")]
+    else:
+        answers = [(
+            False,
+            f"gate install at {version or 'unknown'} in {install}, "
+            f"the engine pins {pin['version']} ({pin['commit'][:7]})",
+        )]  # fmt: skip
+    answers.append(_drift_answer(install_drift(engine_dir, install, run)))
+    return answers
+
+
+def _drift_answer(differ: list) -> tuple:
     if differ:
         shown = ", ".join(differ[:4]) + (
             f" and {len(differ) - 4} more" if len(differ) > 4 else ""
         )
-        answers.append(
-            (False, f"the engine's gate/ differs from the pinned gate: {shown}")
-        )
-    else:
-        answers.append((True, "the engine's gate/ equals the pinned gate"))
-    return answers
+        return (False, f"the engine's gate/ differs from the pinned gate: {shown}")
+    return (True, "the engine's gate/ equals the pinned gate")
 
 
 def set_pin(engine_dir: Path = ENGINE_DIR, environ=os.environ, run: Run = _run) -> dict:
