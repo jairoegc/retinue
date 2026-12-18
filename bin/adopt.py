@@ -54,6 +54,11 @@ UNITS = {
     "cast": [],
 }
 HISTORY_KEEP = 10
+# Scratch for the engine canary; not /tmp (see canary_engine).
+CANARY_ROOT = (
+    Path.home() / ".cache" / product.NAME / "canary"
+)  # = delegate_canary.SCRATCH_ROOT
+GATE_CONFIG = Path.home() / ".config" / release.PRODUCTS["gate"]
 
 Canary = Callable[[Path], tuple]  # (ok, reason)
 
@@ -100,6 +105,9 @@ def engine_box(new: Path, scratch: Path, instance_home: Path) -> list:
         (product.config_dir(), "config"),
         (product.state_dir(), "state"),
         (product.data_dir(), "data"),
+        # The gate's policy hashes the files it was built from; the box's
+        # own is written by the new engine (canary_engine).
+        (GATE_CONFIG, "gate-config"),
     ):
         (scratch / name).mkdir()
         if live.is_dir():
@@ -111,23 +119,59 @@ def engine_box(new: Path, scratch: Path, instance_home: Path) -> list:
     return box + ["--unshare-net", "--die-with-parent", "--chdir", str(inst)]
 
 
-def canary_engine(new: Path) -> tuple:
+def canary_engine(new: Path, delegate_to: str | None = None) -> tuple:
+    """The new engine, sandboxed against a scratch instance: its instance
+    check, its gate policy (the gate must accept it), the doctor, and one
+    delegation answered by the canary stub (delegate_canary.py) through the
+    gate that runs now. `delegate_to` defaults to the doctor agent."""
+    import delegate_canary
+    import gate_pin
     import instance
 
     if not shutil.which("bwrap"):
         return False, "bwrap is missing: the engine canary runs in a sandbox"
-    scratch = Path(tempfile.mkdtemp(prefix="adopt-engine-canary-"))
+    # Not /tmp: each headless run mounts its own empty /tmp, which would
+    # hide the scratch instance from the delegation.
+    CANARY_ROOT.mkdir(parents=True, exist_ok=True)
+    scratch = Path(tempfile.mkdtemp(prefix="engine-", dir=CANARY_ROOT))
     try:
-        box = engine_box(new, scratch, instance.resolve_pointer(instance.DEFAULT_POINTER))  # fmt: skip
-        code, last = _python([str(new / "bin" / "instance.py"), "check"], prefix=box)
-        if code != 0:
-            return False, f"instance.py check failed: {last}"
-        code, last = _python([str(new / "bin" / "doctor.py"), "--area", "instance"], prefix=box)  # fmt: skip
-        if code not in (0, 1):
-            return False, f"doctor.py --area instance crashed: {last}"
-        return True, "instance check and doctor ran from the new engine, sandboxed"
+        home = instance.resolve_pointer(instance.DEFAULT_POINTER)
+        box = engine_box(new, scratch, home) + [
+            "env",
+            f"{gate_pin.GATE_DIR_ENV}={gate_pin.gate_dir()}",
+            f"{delegate_canary.SCRATCH_ENV}={scratch / 'instance'}",
+        ]
+        bin_dir = new / "bin"
+        steps = (
+            ("instance.py check", [bin_dir / "instance.py", "check"], (0,)),
+            ("gate_policy.py write", [bin_dir / "gate_policy.py", "write"], (0,)),
+            (
+                "doctor.py --area instance",
+                [bin_dir / "doctor.py", "--area", "instance"],
+                (0, 1),
+            ),
+            (
+                "one delegation",
+                [bin_dir / "delegate_canary.py", delegate_to or doctor_agent(home)],
+                (0,),
+            ),
+        )
+        for what, args, ok in steps:
+            code, last = _python([str(a) for a in args], prefix=box)
+            if code not in ok:
+                return False, f"{what} failed: {last}"
+        return True, "instance check, gate policy, doctor and one delegation ran from the new engine, sandboxed"  # fmt: skip
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
+
+
+def doctor_agent(home: Path) -> str:
+    """The roster's doctor agent: personal, read-only, always present."""
+    roster = json.loads((home / "roster.json").read_text())
+    for agent_id, record in roster["agents"].items():
+        if record.get("role") == "doctor":
+            return agent_id
+    raise AdoptError("no agent with role doctor to run the delegation canary")
 
 
 def canary_gate(new: Path) -> tuple:

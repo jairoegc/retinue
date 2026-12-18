@@ -158,3 +158,21 @@ def test_the_cast_canary_parses_every_card(tmp_path):
     folder.mkdir(parents=True)
     (folder / "README.md").write_text("not a card\n")
     assert adopt.canary_cast(tmp_path / "cast") == (False, "no cards")
+
+
+def test_the_delegation_canary_uses_the_doctor_agent(tmp_path):
+    (tmp_path / "roster.json").write_text(json.dumps({"agents": {
+        "planner@o": {"role": "planner"}, "doc@o": {"role": "doctor"},
+    }}))  # fmt: skip
+    assert adopt.doctor_agent(tmp_path) == "doc@o"
+    (tmp_path / "roster.json").write_text(json.dumps({"agents": {}}))
+    with pytest.raises(adopt.AdoptError, match="role doctor"):
+        adopt.doctor_agent(tmp_path)
+
+
+def test_the_canary_scratch_is_where_the_driver_accepts_it():
+    import delegate_canary
+
+    # Not /tmp: a headless run mounts its own empty /tmp.
+    assert adopt.CANARY_ROOT == delegate_canary.SCRATCH_ROOT
+    assert not str(adopt.CANARY_ROOT).startswith("/tmp")
