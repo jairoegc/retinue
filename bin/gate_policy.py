@@ -69,6 +69,14 @@ MAILBOX_FILE = product.state_dir() / "mailbox.sqlite3"
 REGENERATE = f"python3 {ENGINE_HOME / 'bin' / 'gate_policy.py'} write"
 
 
+def regenerate(home: Path) -> str:
+    """The command that rewrites the policy, through `current` when the
+    engine is adopted (D7). It goes into the policy, so it must not depend
+    on which copy of the engine wrote it, or the doctor calls a policy
+    written from the checkout stale when it runs from the install."""
+    return f"python3 {instance.engine_dir(home) / 'bin' / 'gate_policy.py'} write"
+
+
 def accounts_pattern() -> str:
     # `${XDG_DATA_HOME:-$HOME/.local/share}/retinue/...` closes a brace inside
     # the tail, so a `}` may sit before the last two components.
@@ -178,7 +186,7 @@ def generate(home: Path) -> dict:
     data = {
         "version": policy.VERSION,
         "generated_by": "retinue",
-        "regenerate": REGENERATE,
+        "regenerate": regenerate(home),
         "sources": digests,
         "names": {
             "gate": gate_agent.get("persona", "Gate"),
@@ -268,7 +276,7 @@ def main(argv: list) -> int:
         return 0
     if command == "check":
         fresh = current(home)
-        print("current" if fresh else f"stale: run {REGENERATE}")
+        print("current" if fresh else f"stale: run {regenerate(home)}")
         return 0 if fresh else 1
     if command == "show":
         sys.stdout.write(render(generate(home)))

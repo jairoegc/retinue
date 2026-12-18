@@ -1342,6 +1342,40 @@ def test_import_still_on_the_engine_copy_is_red_with_the_instance_line(world):
     assert f"`@{engine_text}`" in red[0].fix
 
 
+def adopt_engine(world) -> Path:
+    # release.json adopting an engine whose current exists; returns current.
+    opt = world["tmp"] / "opt"
+    (opt / "engine/0.2.0").mkdir(parents=True)
+    (opt / "engine/current").symlink_to("0.2.0")
+    (world["home"] / "release.json").write_text(json.dumps({"opt": str(opt), "products": {
+        "engine": {"version": "0.2.0", "commit": "c" * 40, "dev": None},
+    }}))  # fmt: skip
+    return opt / "engine/current"
+
+
+def test_engine_role_text_imported_through_current_is_not_red(world):
+    # D7: an adopted engine's role text is imported through current.
+    current = adopt_engine(world)
+    with_finance_repo(world, f"# Finance\n\n@{current / 'roles/finance/role.md'}\n")
+    red = [
+        r for r in doctor.run_checks(world["ctx"], areas=["agents"])
+        if r.status == doctor.RED
+    ]  # fmt: skip
+    assert red == []
+
+
+def test_engine_role_text_from_the_checkout_is_red_once_adopted(world):
+    current = adopt_engine(world)
+    checkout = Path(instance.ENGINE_HOME) / "roles/finance/role.md"
+    with_finance_repo(world, f"# Finance\n\n@{checkout}\n")
+    red = [
+        r for r in doctor.run_checks(world["ctx"], areas=["agents"])
+        if r.status == doctor.RED
+    ]  # fmt: skip
+    assert [r.agent for r in red] == ["finance@p"]
+    assert f"@{current / 'roles/finance/role.md'}" in red[0].fix
+
+
 def test_own_role_text_imported_relative_to_the_repo_is_not_red(world):
     import roles
 

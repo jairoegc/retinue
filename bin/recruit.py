@@ -348,7 +348,7 @@ def recruit(repo: Path, description: str, answer: str | None, base: str | None):
     if not gate_policy.refresh(INSTANCE_HOME):
         raise RecruitError(
             f"{agent_id} is recruited but the gate policy is stale; run "
-            f"`{gate_policy.REGENERATE}` in your own terminal."
+            f"`{gate_policy.regenerate(INSTANCE_HOME)}` in your own terminal."
         )
     if manifest is not None:
         finish_manifest_agent(agent_id)

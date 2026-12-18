@@ -53,6 +53,17 @@ def hits_in(root: Path, compiled: list) -> list:
 
 
 def casts_root(home: Path) -> Path | None:
+    # What gets published: the cast's source repo when release.json adopts
+    # one (its install carries a local INSTALL.json), else the folder above
+    # the cast instance.json names.
+    import release
+
+    try:
+        data = release.read(home / release.FILE_NAME)
+    except release.ReleaseError:
+        data = None
+    if data and "cast" in data.get("products", {}):
+        return release.source_dir("cast", data, instance.ENGINE_HOME)
     cast = json.loads((home / "instance.json").read_text()).get("cast")
     return Path(cast).expanduser().parent if cast else None
 

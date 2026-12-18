@@ -185,14 +185,14 @@ def check_gate_policy(ctx: Context) -> list:
     except Exception as exc:  # noqa: BLE001 - reported, never raised
         return [Result(
             "gate", RED, f"gate policy can't be generated: {exc}",
-            fix="fix the instance, then run " + gate_policy.REGENERATE,
+            fix="fix the instance, then run " + gate_policy.regenerate(ctx.home),
         )]  # fmt: skip
     path = gate_policy.policy.policy_path()
     if not fresh:
         state = "missing" if not path.exists() else "stale"
         return [Result(
             "gate", RED, f"gate policy {state} at {path}: the guards fail closed",
-            fix=gate_policy.REGENERATE,
+            fix=gate_policy.regenerate(ctx.home),
         )]  # fmt: skip
     return [Result("gate", GREEN, "gate policy current")]
 
@@ -247,7 +247,7 @@ def check_front_end_fence(ctx: Context) -> list:
             "gate", RED,
             "front-end fence open: " + ", ".join(gaps),
             fix="restore FRONT_END_STORES / REFUSED_PROGRAMS in bin/gate_policy.py,"
-            " then " + gate_policy.REGENERATE,
+            " then " + gate_policy.regenerate(ctx.home),
         )]  # fmt: skip
     installed = [name for name in gate_policy.REFUSED_PROGRAMS if shutil.which(name)]
     note = f" ({', '.join(installed)} installed)" if installed else ""

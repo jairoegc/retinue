@@ -127,3 +127,12 @@ def test_the_bin_link_fix_names_current(adopted, monkeypatch):
     (adopted["home"] / "bin").symlink_to(adopted["current"] / "bin")
     monkeypatch.setattr(instance, "ENGINE_HOME", adopted["current"].resolve())
     assert instance.check() == []
+
+
+def test_the_policys_regenerate_command_names_current(tmp_path, adopted):
+    # The command is inside the policy: from the checkout or from the
+    # install it must be the same text, or the doctor calls it stale.
+    assert gate_policy.regenerate(adopted["home"]) == (
+        f"python3 {adopted['current'] / 'bin/gate_policy.py'} write"
+    )
+    assert gate_policy.regenerate(tmp_path) == gate_policy.REGENERATE

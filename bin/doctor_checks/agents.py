@@ -1,6 +1,7 @@
 import datetime
 from pathlib import Path
 
+import instance
 import ledger
 
 from .core import AMBER, GREEN, RED, Context, Result, agents, read_json, state_root
@@ -35,8 +36,13 @@ def role_text_results(ctx: Context) -> list:
         claude_md = home / "CLAUDE.md"
         text = claude_md.read_text() if claude_md.exists() else ""
         imported = {line.strip() for line in text.splitlines()}
-        tilde = str(role.role_md).replace(str(Path.home()), "~", 1)
-        if f"@{tilde}" in imported or f"@{role.role_md}" in imported:
+        target = role.role_md
+        # D7: the engine's role text is imported through <opt>/engine/current
+        # when the engine is adopted, never through a version folder.
+        if target.is_relative_to(instance.ENGINE_HOME):
+            target = instance.engine_dir(ctx.home) / target.relative_to(instance.ENGINE_HOME)  # fmt: skip
+        tilde = str(target).replace(str(Path.home()), "~", 1)
+        if f"@{tilde}" in imported or f"@{target}" in imported:
             continue
         # A repo's own role text (role_md) is imported relative to the repo,
         # so the repo works without retinue.
