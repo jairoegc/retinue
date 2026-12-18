@@ -71,7 +71,80 @@ def check_release(ctx: Context) -> list:
             ))  # fmt: skip
         else:
             results.append(Result("instance", GREEN, f"{name} {entry['version']} adopted and current"))  # fmt: skip
+        results += check_checkout_paths(ctx, name, data)
     return results
+
+
+IMPORT_LINE = re.compile(r"^@(\S+)", re.MULTILINE)
+SHOW = 4
+
+
+def _inside(path: Path, folder: Path) -> bool:
+    try:
+        return path.expanduser().resolve().is_relative_to(folder)
+    except (OSError, RuntimeError):
+        return False
+
+
+def _paths_into(ctx: Context, name: str, source: Path) -> list:
+    """What still names `source` (a product's checkout): units, the instance
+    bin link, skill links, @ imports, the cast, the gate and this engine."""
+    import gate_pin
+    import product
+
+    found = []
+    if ctx.unit_dir.is_dir():
+        for unit in sorted(ctx.unit_dir.glob(f"{product.NAME}-*")):
+            if unit.is_file() and f"{source}/" in unit.read_text(errors="replace"):
+                found.append(f"unit {unit.name}")
+    if _inside(ctx.home / "bin", source):
+        found.append(f"{ctx.home / 'bin'}")
+    homes = [ctx.home] + [Path(a["home"]).expanduser() for a in agents(ctx).values() if a.get("home")]  # fmt: skip
+    for home in dict.fromkeys(homes):
+        skills = home / ".claude/skills"
+        if skills.is_dir():
+            found += [
+                f"skill link {link}"
+                for link in sorted(skills.iterdir())
+                if link.is_symlink() and _inside(link, source)
+            ]
+        claude_md = home / "CLAUDE.md"
+        if claude_md.is_file():
+            found += [
+                f"@ import in {claude_md}"
+                for target in IMPORT_LINE.findall(claude_md.read_text(errors="replace"))
+                if target.startswith(("~", "/")) and _inside(Path(target), source)
+            ]
+    if name == "cast" and ctx.loaded.data.get("cast") and _inside(Path(ctx.loaded.data["cast"]), source):  # fmt: skip
+        found.append("instance.json cast")
+    if name == "gate" and _inside(gate_pin.live_gate_dir(engine_dir=ctx.engine_home), source):  # fmt: skip
+        found.append("the gate the engine runs")
+    if name == "engine" and _inside(ctx.engine_home, source):
+        found.append("this doctor's own engine")
+    return found
+
+
+def check_checkout_paths(ctx: Context, name: str, data: dict) -> list:
+    """engine-release-install 5.1: an adopted product with no `dev` must run
+    from its install; anything naming its source checkout is red. With `dev`
+    set the checkout is on purpose, and check_release already says amber."""
+    import release
+
+    entry = data["products"][name]
+    if entry.get("dev"):
+        return []
+    source = release.source_dir(name, data, ctx.engine_home).expanduser().resolve()
+    found = _paths_into(ctx, name, source)
+    if not found:
+        return []
+    more = f" (+{len(found) - SHOW} more)" if len(found) > SHOW else ""
+    return [Result(
+        "instance", RED,
+        f"{name} is adopted but runs from its checkout {source}: {'; '.join(found[:SHOW])}{more}",
+        fix=(f"point them at {release.product_dir(name, data)} (oc_service.py install, "
+             f"link_skills.py, the @ lines), or run the checkout on purpose: "
+             f"python3 bin/adopt.py {name} --dev {source}"),
+    )]  # fmt: skip
 
 
 def check_instructions(ctx: Context) -> list:

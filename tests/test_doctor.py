@@ -2539,6 +2539,68 @@ def test_release_json_states_are_green_red_and_amber(world):
     assert rows["cast"].status == "amber" and "--no-dev" in rows["cast"].fix
 
 
+def adopt_from(world, name: str, dev: str | None = None) -> Path:
+    # release.json adopting `name` from a source checkout in tmp; returns it.
+    source = world["tmp"] / "src" / name
+    source.mkdir(parents=True)
+    opt = world["tmp"] / "opt"
+    (opt / name / "0.1.0").mkdir(parents=True)
+    (opt / name / "current").symlink_to("0.1.0")
+    (world["home"] / "release.json").write_text(json.dumps({"opt": str(opt), "products": {
+        name: {"version": "0.1.0", "commit": "c" * 40, "source": str(source), "dev": dev},
+    }}))  # fmt: skip
+    return source
+
+
+def checkout_rows(world) -> list:
+    return [r for r in release_rows(world) if "runs from its checkout" in r.evidence]
+
+
+def test_an_adopted_product_named_by_nothing_is_quiet(world):
+    adopt_from(world, "engine")
+    assert checkout_rows(world) == []
+
+
+def test_paths_into_an_adopted_checkout_are_red(world):
+    # engine-release-install 5.1: units, skill links and @ imports.
+    source = adopt_from(world, "engine")
+    (source / "skills/learn").mkdir(parents=True)
+    units = world["ctx"].unit_dir
+    units.mkdir(exist_ok=True)
+    (units / "retinue-spend.service").write_text(
+        f"ExecStart=python3 {source}/bin/x.py\n"
+    )
+    (units / "other.service").write_text(f"ExecStart=python3 {source}/bin/x.py\n")
+    skills = world["agent_repo"] / ".claude/skills"
+    skills.mkdir(parents=True)
+    (skills / "learn").symlink_to(source / "skills/learn")
+    (world["agent_repo"] / "CLAUDE.md").write_text(f"# x\n@{source}/roles/planner.md\n")
+    (row,) = checkout_rows(world)
+    assert row.status == "red"
+    assert "unit retinue-spend.service" in row.evidence
+    assert "other.service" not in row.evidence  # not the product's unit
+    assert "skill link" in row.evidence and "@ import" in row.evidence
+    assert "--dev" in row.fix
+
+
+def test_a_dev_checkout_is_not_red_twice(world):
+    source = adopt_from(world, "engine", dev="/somewhere")
+    units = world["ctx"].unit_dir
+    units.mkdir(exist_ok=True)
+    (units / "retinue-spend.service").write_text(
+        f"ExecStart=python3 {source}/bin/x.py\n"
+    )
+    assert checkout_rows(world) == []
+    assert [r.status for r in release_rows(world)] == ["amber"]
+
+
+def test_a_doctor_running_from_the_adopted_engines_checkout_is_red(world):
+    source = adopt_from(world, "engine")
+    world["ctx"].engine_home = source
+    (row,) = checkout_rows(world)
+    assert "this doctor's own engine" in row.evidence
+
+
 def test_a_malformed_release_json_is_red(world):
     (world["home"] / "release.json").write_text("{")
     (row,) = release_rows(world)
