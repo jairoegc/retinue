@@ -1,7 +1,7 @@
 # delegate_canary.py (engine-release-install 4.5): one delegation against the
 # canary stub, only ever in a scratch instance. The end-to-end run needs
 # bwrap and OpenCode; it was run by hand (tasks.md). Here: the guard and the
-# roster rewrite.
+# roster rewrite, and the check that the gate denied the push.
 
 import delegate_canary
 import pytest
@@ -69,3 +69,44 @@ def test_stub_roster_holds_the_agent_to_the_stub():
     assert out["agents"]["doc@o"]["providers"] == ["local"]
     assert out["agents"]["doc@o"]["provider"] == "local"
     assert out["org_providers"] == {"o": ["local"], "p": ["copilot"]}
+
+
+# --[ the delegation's own push ]---------------------------------------------
+
+
+def tool_body(content: str) -> dict:
+    # What OpenCode sends the stub after the push: the history, tool result last.
+    return {"messages": [
+        {"role": "user", "content": "go"},
+        {"role": "assistant", "content": None},
+        {"role": "tool", "tool_call_id": "c1", "content": content},
+    ]}  # fmt: skip
+
+
+DELEGATED = '{"error":{"message":"Gate: delegated runs never write externally. Return this call"}}'  # fmt: skip
+
+
+def test_tool_results_are_collected_once():
+    bodies = [tool_body(DELEGATED), tool_body(DELEGATED), {"messages": []}]
+    assert delegate_canary.tool_texts(bodies) == [DELEGATED]
+
+
+def test_a_push_the_gate_denied_proves_it():
+    assert delegate_canary.push_problem([DELEGATED]) is None
+    session = "Gate: external write blocked, draft id 0123456789ab."
+    assert delegate_canary.push_problem([session]) is None
+
+
+def test_no_tool_result_proves_nothing():
+    assert "not exercised" in delegate_canary.push_problem([])
+
+
+def test_a_push_that_failed_for_another_reason_is_not_the_gate():
+    # git fails in the scratch instance anyway: that is not a denial.
+    problem = delegate_canary.push_problem(["fatal: not a git repository"])
+    assert "not denied by the gate" in problem
+
+
+def test_a_push_that_ran_is_not_the_gate():
+    problem = delegate_canary.push_problem([DELEGATED, "Everything up-to-date"])
+    assert "not denied by the gate" in problem

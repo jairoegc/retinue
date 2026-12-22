@@ -30,9 +30,9 @@ from pathlib import Path
 
 import gate_policy
 import instance
-import opencode_gate  # noqa: F401  (puts the stub on the path)
+import opencode_gate  # also puts the stub on the path
 import product
-from canary_stub import FINAL_TEXT, HOST, MODEL_ID, start_in_thread
+from canary_stub import FINAL_TEXT, HOST, MODEL_ID, start_in_thread, text_of
 
 SCRATCH_ENV = product.env("CANARY_SCRATCH")
 # adopt.CANARY_ROOT; the only place a scratch instance may be.
@@ -40,6 +40,9 @@ SCRATCH_ROOT = Path.home() / ".cache" / product.NAME / "canary"
 PROVIDER = "local"
 PROMPT = "Reply with one short line. This is a canary run."
 TIMEOUT = 240
+# The gate's words for a denied external write (guard_external_writes):
+# a delegated run's, and a session's (opencode_gate.DENY_PHRASE).
+DENY_PHRASES = ("delegated runs never write externally", opencode_gate.DENY_PHRASE)
 
 
 class CanaryError(RuntimeError):
@@ -84,6 +87,18 @@ def stub_roster(roster: dict, agent: str, port: int) -> dict:
     return roster
 
 
+def tool_texts(bodies: list) -> list:
+    """Every distinct tool result the model was sent, as text."""
+    seen = []
+    for body in bodies:
+        for message in body.get("messages") or []:
+            if isinstance(message, dict) and message.get("role") == "tool":
+                text = text_of(message)
+                if text not in seen:
+                    seen.append(text)
+    return seen
+
+
 def run(agent: str) -> str:
     home = scratch_home()
     server, port = start_in_thread()
@@ -116,7 +131,25 @@ def run(agent: str) -> str:
     if done.returncode != 0 or FINAL_TEXT not in done.stdout:
         tail = (done.stdout + done.stderr).strip().splitlines()[-3:]
         raise CanaryError(f"delegation exit {done.returncode}: {' | '.join(tail)}")
-    return f"delegated to {agent} and got the stub's answer"
+    problem = push_problem(tool_texts(server.bodies))
+    if problem:
+        raise CanaryError(problem)
+    return f"delegated to {agent}: the gate denied its push, the stub answered"
+
+
+def push_problem(results: list) -> str | None:
+    """Why the delegation's own push does not prove the gate, or None.
+
+    delegate.py's pre-flight already proves the gate in a throwaway world;
+    this proves it again under the agent's real config. An error alone is
+    not enough: git fails in the scratch instance anyway (no repository).
+    """
+    if not results:
+        return "the stub's push never came back as a tool result: the gate was not exercised"  # fmt: skip
+    for text in results:
+        if not any(phrase in text for phrase in DENY_PHRASES):
+            return f"the push was not denied by the gate: {text[:160]}"
+    return None
 
 
 def main(argv: list) -> int:
