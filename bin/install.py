@@ -21,10 +21,15 @@
 
 Usage:
     python3 bin/install.py <product> <tag> [--source DIR] [--opt DIR] [--sync]
+    python3 bin/install.py prune [--keep N] [--product P] [--opt DIR] [--dry-run]
 
     product: engine, gate, pets or cast. tag: v<version>, e.g. v0.3.4.
     The source repo defaults to release.json's `source`, else the folder
     beside this engine. Nothing is adopted: run adopt.py for that.
+
+    prune removes all but the newest N installed versions of each product
+    (default 3). The version `current` points to always stays. A removed
+    version can be installed again from its tag.
 """
 
 from __future__ import annotations
@@ -165,7 +170,68 @@ def install(
     return dest
 
 
+def _version_key(version: str) -> tuple:
+    core, _, pre = version.partition("-")
+    nums = tuple(int(n) for n in core.split("+")[0].split("."))
+    return (*nums, 0 if pre else 1, pre)  # a pre-release sorts before its release
+
+
+def installed(opt: Path, name: str) -> list:
+    """The installed version folders of `name`, oldest first. Only folders
+    install() made (INSTALL.json inside) count; .partial ones never do."""
+    root = opt / name
+    found = [
+        d for d in (root.iterdir() if root.is_dir() else [])
+        if d.is_dir() and not d.is_symlink() and TAG.match(f"v{d.name}") and (d / MARKER).is_file()
+    ]  # fmt: skip
+    return sorted(found, key=lambda d: _version_key(d.name))
+
+
+def prune(opt: Path, keep: int = 3, names=None, dry_run: bool = False) -> list:
+    """Remove all but the newest `keep` versions of each product; the one
+    `current` points to always stays. Returns the folders removed (or, dry,
+    that would be)."""
+    if keep < 1:
+        raise InstallError("--keep must be at least 1: current always stays")
+    gone = []
+    for name in names or release.PRODUCTS:
+        versions = installed(opt, name)
+        link = opt / name / release.CURRENT
+        live = link.resolve() if link.is_symlink() else None
+        for folder in versions[:-keep]:
+            if live is not None and folder.resolve() == live:
+                continue
+            if not dry_run:
+                remove_tree(folder)
+            gone.append(folder)
+    return gone
+
+
+def main_prune(argv: list) -> int:
+    parser = argparse.ArgumentParser(prog="install.py prune")
+    parser.add_argument("--keep", type=int, default=3)
+    parser.add_argument("--product", choices=sorted(release.PRODUCTS))
+    parser.add_argument("--opt", type=Path)
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args(argv)
+    try:
+        opt = (args.opt or release.opt_dir(release.read())).expanduser()
+        gone = prune(opt, args.keep, [args.product] if args.product else None, args.dry_run)  # fmt: skip
+    except (release.ReleaseError, InstallError) as exc:
+        print(f"install: {exc}", file=sys.stderr)
+        return 1
+    verb = "would remove" if args.dry_run else "removed"
+    for folder in gone:
+        print(f"{verb} {folder}")
+    if not gone:
+        print(f"nothing to prune (keeping {args.keep} per product)")
+    return 0
+
+
 def main(argv: list | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["prune"]:
+        return main_prune(argv[1:])
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("product", choices=sorted(release.PRODUCTS))
     parser.add_argument("tag")

@@ -116,3 +116,70 @@ def test_cli_installs_and_reports(source, tmp_path, capsys):
     code = install.main(["gate", "v0.1.0", "--source", str(source), "--opt", str(tmp_path / "opt")])  # fmt: skip
     assert code == 0 and "not adopted" in capsys.readouterr().out
     assert install.main(["gate", "v0.1.0", "--source", str(source), "--opt", str(tmp_path / "opt")]) == 1  # fmt: skip
+
+
+# --[ prune ]-----------------------------------------------------------------
+
+
+def fake_installs(opt: Path, name: str, versions: list, current: str | None):
+    for v in versions:
+        d = opt / name / v
+        d.mkdir(parents=True)
+        (d / install.MARKER).write_text("{}")
+        install.make_read_only(d)
+    if current:
+        (opt / name / "current").symlink_to(current)
+
+
+def names(folders: list) -> list:
+    return [f"{f.parent.name}/{f.name}" for f in folders]
+
+
+def test_prune_keeps_the_newest_by_version_not_by_name(tmp_path):
+    opt = tmp_path / "opt"
+    fake_installs(
+        opt, "engine", ["0.1.0", "0.10.0", "0.2.0", "0.9.0", "0.1.1"], "0.10.0"
+    )
+    gone = install.prune(opt, keep=3)
+    assert names(gone) == ["engine/0.1.0", "engine/0.1.1"]
+    assert sorted(p.name for p in (opt / "engine").iterdir()) == [
+        "0.10.0", "0.2.0", "0.9.0", "current",
+    ]  # fmt: skip
+
+
+def test_prune_never_removes_what_current_points_to(tmp_path):
+    opt = tmp_path / "opt"
+    fake_installs(opt, "gate", ["0.3.3", "0.3.4", "0.3.5", "0.3.6"], "0.3.3")
+    gone = install.prune(opt, keep=1)
+    assert names(gone) == ["gate/0.3.4", "gate/0.3.5"]
+    assert (opt / "gate/current").resolve() == opt / "gate/0.3.3"
+
+
+def test_prune_leaves_folders_install_did_not_make(tmp_path):
+    opt = tmp_path / "opt"
+    fake_installs(opt, "pets", ["0.1.0", "0.2.0"], "0.2.0")
+    (opt / "pets/0.0.9").mkdir()  # no INSTALL.json
+    (opt / "pets/.0.0.8.partial").mkdir()
+    assert install.prune(opt, keep=1) == [opt / "pets/0.1.0"]
+    assert (opt / "pets/0.0.9").is_dir() and (opt / "pets/.0.0.8.partial").is_dir()
+
+
+def test_prune_dry_run_removes_nothing_and_keep_zero_is_refused(tmp_path):
+    opt = tmp_path / "opt"
+    fake_installs(opt, "cast", ["0.1.0", "0.2.0"], "0.2.0")
+    assert install.prune(opt, keep=1, dry_run=True) == [opt / "cast/0.1.0"]
+    assert (opt / "cast/0.1.0").is_dir()
+    with pytest.raises(install.InstallError, match="at least 1"):
+        install.prune(opt, keep=0)
+
+
+def test_prune_cli_one_product(tmp_path, capsys):
+    opt = tmp_path / "opt"
+    fake_installs(opt, "engine", ["0.1.0", "0.1.1"], "0.1.1")
+    fake_installs(opt, "gate", ["0.3.4", "0.3.5"], "0.3.5")
+    argv = ["prune", "--keep", "1", "--product", "gate", "--opt", str(opt)]
+    assert install.main(argv) == 0
+    assert f"removed {opt / 'gate/0.3.4'}" in capsys.readouterr().out
+    assert (opt / "engine/0.1.0").is_dir()
+    assert install.main(argv) == 0
+    assert "nothing to prune" in capsys.readouterr().out
