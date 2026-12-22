@@ -15,6 +15,7 @@ import { mkdirSync, mkdtempSync, symlinkSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { asAgentPrompt, defuseAgentText, isAgentPrompt } from "./agent_text"
+import { GATE } from "./live_gate"
 import {
   AWAIT_MAX_SECONDS,
   AWAIT_TOOL,
@@ -381,10 +382,15 @@ test("inbox reads or resolves", async () => {
 
 const ENGINE = resolve(import.meta.dir, "..")
 let savedHome: string | undefined
+let savedGate: string | undefined
 let home = ""
 
 beforeAll(() => {
   savedHome = process.env.HOME
+  // The secrets scan uses the gate's patterns; a temp HOME has no
+  // release.json to find it by (engine-release-install 4.4).
+  savedGate = process.env.RETINUE_GATE_DIR
+  process.env.RETINUE_GATE_DIR = GATE
   home = mkdtempSync(join(tmpdir(), "mailbox-ts-"))
   mkdirSync(join(home, ".config/retinue"), { recursive: true })
   symlinkSync(join(ENGINE, "instance.example"), join(home, ".config/retinue/instance"))
@@ -393,6 +399,8 @@ beforeAll(() => {
 
 afterAll(() => {
   process.env.HOME = savedHome
+  if (savedGate === undefined) delete process.env.RETINUE_GATE_DIR
+  else process.env.RETINUE_GATE_DIR = savedGate
 })
 
 test("python round trip: post, pending wakes once, inbox reads", async () => {

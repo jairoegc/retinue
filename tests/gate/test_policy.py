@@ -9,12 +9,12 @@ import sys
 from pathlib import Path
 
 import pytest
-from gate_helpers import HOOKS_DIR, decision, reason
+from gate_helpers import ENGINE, HOOKS_DIR, decision, reason
 
 sys.path.insert(0, str(HOOKS_DIR))
 import policy
 
-GENERATOR = HOOKS_DIR.parent / "bin" / "gate_policy.py"
+GENERATOR = ENGINE / "bin" / "gate_policy.py"
 SEND = {
     "tool_name": "mcp__claude_ai_Gmail__send_message",
     "tool_input": {"to": "someone@example.org", "body": "hello"},

@@ -14,9 +14,9 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from gate_helpers import DELEGATED_ENV, HOOKS_DIR
+from gate_helpers import DELEGATED_ENV, ENGINE, HOOKS_DIR
 
-GENERATOR = HOOKS_DIR.parent / "bin" / "gate_policy.py"
+GENERATOR = ENGINE / "bin" / "gate_policy.py"
 SOURCE_NAMES = {
     "instance.json",
     "roster.json",

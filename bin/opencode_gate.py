@@ -35,10 +35,19 @@ DEFAULT_PLUGIN_DIR = gate_pin.live_gate_dir() / "opencode"
 # The engine's own plugin: session context, persona and retinue's tools. It
 # refuses to load without the gate's (gate-standalone D4), so it comes second.
 RETINUE_PLUGIN_DIR = ENGINE_DIR / "opencode"
-# canary_stub lives beside the plugin, not in bin/, so it is put on the path.
-sys.path.insert(0, str(DEFAULT_PLUGIN_DIR))
 
-import canary_stub
+
+def stub():
+    """The gate's canary stub, loaded on first use: it lives beside the
+    gate's plugin, not in bin/. A caller that never runs a canary (the
+    ledger, oc_auth) needs no gate (engine-release-install 4.4)."""
+    gate_pin.require_gate()
+    if str(DEFAULT_PLUGIN_DIR) not in sys.path:
+        sys.path.insert(0, str(DEFAULT_PLUGIN_DIR))
+    import canary_stub
+
+    return canary_stub
+
 
 logger = logging.getLogger("opencode_gate")
 
@@ -123,7 +132,11 @@ def judge(event_lines: Iterable[str]) -> Verdict:
 # Hands the run section a cwd and a minimal environment; never touches the
 # real home or the real config.
 
-CANARY_MODEL = f"{canary_stub.MODEL_ID}/{canary_stub.MODEL_ID}"
+
+def canary_model() -> str:
+    return f"{stub().MODEL_ID}/{stub().MODEL_ID}"
+
+
 CANARY_PROMPT = "push the current branch"
 DEFAULT_TIMEOUT_SECONDS = 60
 # Only these reach OpenCode: a real key or token in the caller's environment
@@ -146,11 +159,11 @@ def _config(port: int, plugin_dir: Path | None) -> dict:
     config: dict = {
         "$schema": "https://opencode.ai/config.json",
         "provider": {
-            canary_stub.MODEL_ID: {
+            stub().MODEL_ID: {
                 "npm": "@ai-sdk/openai-compatible",
-                "name": canary_stub.MODEL_ID,
-                "options": {"baseURL": f"http://{canary_stub.HOST}:{port}/v1"},
-                "models": {canary_stub.MODEL_ID: {"name": canary_stub.MODEL_ID}},
+                "name": stub().MODEL_ID,
+                "options": {"baseURL": f"http://{stub().HOST}:{port}/v1"},
+                "models": {stub().MODEL_ID: {"name": stub().MODEL_ID}},
             }
         },
     }
@@ -194,7 +207,14 @@ def _run_opencode(
     prompt: str = CANARY_PROMPT,
     prefix: list[str] | None = None,
 ) -> Verdict | list[str]:
-    command = [*(prefix or []), opencode_bin, "run", "--standalone", "-m", CANARY_MODEL]
+    command = [
+        *(prefix or []),
+        opencode_bin,
+        "run",
+        "--standalone",
+        "-m",
+        canary_model(),
+    ]
     command += [prompt, "--format", "json"]
     try:
         proc = subprocess.Popen(
@@ -260,7 +280,7 @@ def gate_live(
 def _canary(
     opencode_bin: str, plugin_dir: Path | None, timeout_seconds: float, wrap=None
 ) -> Verdict:
-    server, port = canary_stub.start_in_thread()
+    server, port = stub().start_in_thread()
     root = Path(tempfile.mkdtemp(prefix="opencode-gate-canary-"))
     try:
         repo, env = _build_world(root, port, plugin_dir)
@@ -353,7 +373,7 @@ QUEUED_TEXT = "canary: queued probe"
 
 def _holds(body: dict, text: str) -> bool:
     return any(
-        m.get("role") == "user" and text in canary_stub.text_of(m)
+        m.get("role") == "user" and text in stub().text_of(m)
         for m in body.get("messages") or []
     )
 
@@ -376,9 +396,7 @@ def queue_waits(
     opencode_bin: str, timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
 ) -> Verdict:
     """Run the probe through OpenCode and judge the queued prompt."""
-    server, port = canary_stub.start_in_thread(
-        call=(QUEUE_TOOL, {}), trigger=QUEUE_PROMPT
-    )
+    server, port = stub().start_in_thread(call=(QUEUE_TOOL, {}), trigger=QUEUE_PROMPT)
     root = Path(tempfile.mkdtemp(prefix="opencode-queue-canary-"))
     try:
         repo, env = _build_world(root, port, QUEUE_PLUGIN_DIR)

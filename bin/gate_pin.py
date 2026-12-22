@@ -7,12 +7,12 @@
 #  WHY      gate-standalone D6 / 1.2: the gate is its own repo; the engine
 #           pins one version of it and doctor reports a mismatch.
 #  READ     `gate.pin.json` beside this engine: version and commit. The
-#           checkout is $RETINUE_GATE_DIR, else `retinue-gate` next to the
-#           engine. The answers: is it there, is it at the pin, has its
-#           working tree uncommitted changes (the live guards run from it,
-#           so a half-done edit runs too), and does
-#           the engine's own gate/ (still the one that runs until the
-#           cutover, tasks 6.x) equal the pinned gate/.
+#           gate is $RETINUE_GATE_DIR, else the one release.json adopts,
+#           else `retinue-gate` next to the engine. The answers: is it
+#           there, is it at the pin, and has a checkout uncommitted changes
+#           (the live guards run from it, so a half-done edit runs too).
+#           The engine carries no gate of its own (engine-release-install
+#           4.4): with none found, require_gate() fails loudly.
 #  GOTCHA   Read-only: git ls-tree / hash-object never write.
 # ----------------------------------------------------------------------------
 """The engine's pin on the gate.
@@ -20,6 +20,7 @@
 Usage:
     python3 bin/gate_pin.py show          # the pin and how the checkout compares
     python3 bin/gate_pin.py set           # pin the checkout's HEAD (must be tagged)
+    python3 bin/gate_pin.py dir           # the gate/ folder that runs
 """
 
 import json
@@ -34,14 +35,6 @@ import release
 ENGINE_DIR = Path(__file__).resolve().parent.parent
 PIN_FILE = ENGINE_DIR / "gate.pin.json"
 GATE_DIR_ENV = "RETINUE_GATE_DIR"
-# Engine files under gate/ the gate repo doesn't carry: plugin tests that
-# need the engine's policy generator.
-SKIP_DIRS = {"__pycache__", "node_modules", ".pytest_cache"}
-ENGINE_ONLY = {
-    "gate/opencode/cover.test.ts",
-    "gate/opencode/unknown_tools.test.ts",
-}
-
 Run = Callable[[list], tuple]
 
 
@@ -73,10 +66,29 @@ def gate_dir(
 
 
 def live_gate_dir(environ=os.environ, engine_dir: Path = ENGINE_DIR) -> Path:
-    """The gate/ that runs: the checkout's (gate-standalone 6.2), else the
-    engine's own copy, kept for rollback. Doctor says which."""
-    checkout = gate_dir(environ, engine_dir) / "gate"
-    return checkout if (checkout / "common.py").exists() else engine_dir / "gate"
+    """The gate/ that runs, found or not; require_gate() checks it."""
+    return gate_dir(environ, engine_dir) / "gate"
+
+
+class GateMissing(RuntimeError):
+    pass
+
+
+def require_gate(environ=os.environ, engine_dir: Path = ENGINE_DIR) -> Path:
+    """The gate/ that runs, put on sys.path for its modules.
+
+    Raises:
+        GateMissing: no gate there; the engine has no copy to fall back on.
+    """
+    found = live_gate_dir(environ, engine_dir)
+    if not (found / "common.py").exists():
+        raise GateMissing(
+            f"no gate at {found}: adopt one (bin/adopt.py gate <version>) or "
+            f"set {GATE_DIR_ENV} to a retinue-gate checkout"
+        )
+    if str(found) not in sys.path:
+        sys.path.insert(0, str(found))
+    return found
 
 
 def read_pin(path: Path = PIN_FILE) -> dict | None:
@@ -93,60 +105,6 @@ def read_pin(path: Path = PIN_FILE) -> dict | None:
 def is_install(folder: Path) -> bool:
     """An installed copy (`git archive` of a tag): no .git, file or folder."""
     return not (Path(folder) / ".git").exists()
-
-
-def _files(folder: Path) -> list:
-    """Files under folder/gate as repo paths, skipping build leftovers."""
-    root = Path(folder)
-    return sorted(
-        str(p.relative_to(root))
-        for p in (root / "gate").rglob("*")
-        if p.is_file() and not set(p.relative_to(root).parts) & SKIP_DIRS
-    )
-
-
-def tracked(engine_dir: Path, run: Run = _run) -> list:
-    """The engine's tracked files under gate/, as repo paths. An installed
-    engine has no git: every file it carries is tracked."""
-    if is_install(engine_dir):
-        return _files(engine_dir)
-    code, out = run(["git", "-C", str(engine_dir), "ls-files", "gate"])
-    return sorted(out.split()) if code == 0 else []
-
-
-def install_drift(engine_dir: Path, install: Path, run: Run = _run) -> list:
-    """Paths where the engine's gate/ differs from an installed gate's, by
-    bytes: the install is the pinned tag's tree, so no git is needed."""
-    theirs = set(_files(install))
-    ours = {p for p in tracked(engine_dir, run) if p not in ENGINE_ONLY}
-    differ = theirs ^ ours
-    for path in theirs & ours:
-        if (engine_dir / path).read_bytes() != (install / path).read_bytes():
-            differ.add(path)
-    return sorted(differ)
-
-
-def runs_bundled(environ=os.environ, engine_dir: Path = ENGINE_DIR) -> bool:
-    """True when no gate is found and the engine's own older gate/ runs."""
-    return live_gate_dir(environ, engine_dir) != gate_dir(environ, engine_dir) / "gate"
-
-
-def drift(engine_dir: Path, checkout: Path, commit: str, run: Run = _run) -> list:
-    """Paths where the engine's gate/ differs from the pinned commit's."""
-    code, out = run(["git", "-C", str(checkout), "ls-tree", "-r", commit, "gate"])
-    if code != 0:
-        return ["(the pinned commit is not in the checkout)"]
-    pinned = {}
-    for line in out.splitlines():
-        meta, _, path = line.partition("\t")
-        pinned[path] = meta.split()[2]
-    ours = [p for p in tracked(engine_dir, run) if p not in ENGINE_ONLY]
-    differ = sorted(set(pinned) ^ set(ours))
-    for path in sorted(set(pinned) & set(ours)):
-        code, blob = run(["git", "hash-object", str(engine_dir / path)])
-        if code != 0 or blob.strip() != pinned[path]:
-            differ.append(path)
-    return sorted(differ)
 
 
 def compare(
@@ -189,14 +147,12 @@ def compare(
             "build gate changes in a worktree"
         )
         answers.append((False, line, fix))
-    differ = drift(engine_dir, checkout, pin["commit"], run)
-    answers.append(_drift_answer(differ))
     return answers
 
 
 def _compare_install(engine_dir: Path, install: Path, pin: dict, run: Run) -> list:
     """An installed gate has no HEAD and no working tree: its VERSION file
-    says which tag it is, and its files are compared by bytes."""
+    says which tag it is. It is read-only, so it has no edits to report."""
     try:
         version = (install / "VERSION").read_text().strip()
     except OSError:
@@ -211,17 +167,7 @@ def _compare_install(engine_dir: Path, install: Path, pin: dict, run: Run) -> li
                 f"the engine pins {pin['version']} ({pin['commit'][:7]})"
             ),
         )]  # fmt: skip
-    answers.append(_drift_answer(install_drift(engine_dir, install, run)))
     return answers
-
-
-def _drift_answer(differ: list) -> tuple:
-    if differ:
-        shown = ", ".join(differ[:4]) + (
-            f" and {len(differ) - 4} more" if len(differ) > 4 else ""
-        )
-        return (False, f"the engine's gate/ differs from the pinned gate: {shown}")
-    return (True, "the engine's gate/ equals the pinned gate")
 
 
 def set_pin(engine_dir: Path = ENGINE_DIR, environ=os.environ, run: Run = _run) -> dict:
@@ -248,6 +194,9 @@ def main(argv: list) -> int:
             print(exc, file=sys.stderr)
             return 1
         print(f"pinned gate {pin['version']} ({pin['commit'][:7]})")
+        return 0
+    if argv[1:] == ["dir"]:
+        print(live_gate_dir())
         return 0
     if argv[1:] == ["show"]:
         answers = compare()

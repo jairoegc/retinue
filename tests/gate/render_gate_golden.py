@@ -10,9 +10,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-from gate_helpers import ENGINE_HOOKS_DIR, HOOKS_DIR
+from gate_helpers import ENGINE, ENGINE_HOOKS_DIR, HOOKS_DIR
 
-ENGINE = HOOKS_DIR.parent
 sys.path.insert(0, str(ENGINE / "bin"))
 import instance
 

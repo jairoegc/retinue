@@ -3,10 +3,10 @@ import sys
 import time
 
 import pytest
-from gate_helpers import HOOKS_DIR, decision, reason
+from gate_helpers import ENGINE, HOOKS_DIR, decision, reason
 
 sys.path.insert(0, str(HOOKS_DIR))
-sys.path.insert(0, str(HOOKS_DIR.parent / "bin"))
+sys.path.insert(0, str(ENGINE / "bin"))
 import gate_policy
 import guard_external_writes as guard
 from policy import Policy
@@ -243,7 +243,7 @@ def test_a_chained_free_subcommand_does_not_free_the_next_one(stand_in):
 
 
 def test_every_gated_script_ships_with_the_engine():
-    engine = HOOKS_DIR.parent
+    engine = ENGINE
     for script in sorted(gate_policy.GATED_SCRIPTS):
         assert (engine / script).is_file(), script
 

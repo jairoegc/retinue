@@ -30,8 +30,10 @@ from pathlib import Path
 
 import gate_policy
 import instance
-import opencode_gate  # also puts the stub on the path
+import opencode_gate
 import product
+
+opencode_gate.stub()  # the gate's canary stub, onto the path
 from canary_stub import FINAL_TEXT, HOST, MODEL_ID, start_in_thread, text_of
 
 SCRATCH_ENV = product.env("CANARY_SCRATCH")

@@ -37,10 +37,25 @@ import product
 import state_paths
 
 ENGINE_HOME = Path(__file__).resolve().parent.parent
-GATE_DIR = ENGINE_HOME / "gate"
-sys.path.insert(0, str(GATE_DIR))
 
-import policy
+import gate_pin
+
+
+# The engine carries no gate (engine-release-install 4.4): the policy is
+# written by the gate's own module, from the gate that runs. Loaded on first
+# use, so a caller after a constant here (the ledger) needs no gate.
+def _policy():
+    gate_pin.require_gate()
+    import policy
+
+    return policy
+
+
+def __getattr__(name: str):
+    if name == "policy":  # gate_policy.policy, as callers reach it
+        return _policy()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 # Engine scripts whose subcommands change something only the operator may
 # change. A subcommand not listed as free is gated: new ones start gated.
@@ -153,7 +168,7 @@ def sources(home: Path) -> dict:
     for path in files:
         key = str(path)
         if key not in seen:
-            seen[key] = policy.file_digest(path)
+            seen[key] = _policy().file_digest(path)
     return seen
 
 
@@ -184,7 +199,7 @@ def generate(home: Path) -> dict:
             entry["trusted_mcp"] = agent["trusted_mcp"]
         agents[agent_id] = entry
     data = {
-        "version": policy.VERSION,
+        "version": _policy().VERSION,
         "generated_by": "retinue",
         "regenerate": regenerate(home),
         "sources": digests,
@@ -219,7 +234,7 @@ def generate(home: Path) -> dict:
         "approval_cards": loaded.data["services"]["gate"].get("approval_cards") is True,
         "session_check": product.NAME,
     }
-    return policy.validate(data)
+    return _policy().validate(data)
 
 
 def render(data: dict) -> str:
@@ -228,7 +243,7 @@ def render(data: dict) -> str:
 
 def write(home: Path, path: Path | None = None) -> Path:
     """Write the policy atomically; returns its path."""
-    path = path or policy.policy_path()
+    path = path or _policy().policy_path()
     text = render(generate(home))
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".gate-", suffix=".json")
@@ -245,7 +260,7 @@ def write(home: Path, path: Path | None = None) -> Path:
 
 def current(home: Path, path: Path | None = None) -> bool:
     """True when the file on disk equals a fresh generation."""
-    path = path or policy.policy_path()
+    path = path or _policy().policy_path()
     try:
         return path.read_text() == render(generate(home))
     except FileNotFoundError:

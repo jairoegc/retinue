@@ -6,6 +6,7 @@ import time
 from pathlib import Path
 
 import doctor
+import gate_pin
 import instance
 import pytest
 
@@ -416,9 +417,7 @@ def test_front_end_fence_is_probed(world):
 
 
 def test_front_end_fence_open_is_red(world, monkeypatch):
-    monkeypatch.syspath_prepend(
-        str(Path(doctor.__file__).resolve().parents[1] / "gate")
-    )
+    monkeypatch.syspath_prepend(str(gate_pin.live_gate_dir()))
     import guard_secrets
 
     monkeypatch.setattr(guard_secrets, "find_secret", lambda event: None)
@@ -451,9 +450,7 @@ def cards_switch_on(world) -> None:
 def test_approval_cards_on_count_this_weeks_answers(world, tmp_path, monkeypatch):
     import time
 
-    monkeypatch.syspath_prepend(
-        str(Path(doctor.__file__).resolve().parents[1] / "gate")
-    )
+    monkeypatch.syspath_prepend(str(gate_pin.live_gate_dir()))
     import approval_cards
 
     log = tmp_path / "cards.jsonl"
@@ -471,9 +468,7 @@ def test_approval_cards_on_count_this_weeks_answers(world, tmp_path, monkeypatch
 
 
 def test_approval_cards_on_with_the_fence_open_is_red(world, monkeypatch):
-    monkeypatch.syspath_prepend(
-        str(Path(doctor.__file__).resolve().parents[1] / "gate")
-    )
+    monkeypatch.syspath_prepend(str(gate_pin.live_gate_dir()))
     import guard_secrets
 
     monkeypatch.setattr(guard_secrets, "find_secret", lambda event: None)
@@ -2658,13 +2653,13 @@ def test_a_gate_off_its_pin_is_amber_with_the_fix(world, monkeypatch):
     assert "gate_pin.py set" in pins[0].fix
 
 
-def test_the_engines_bundled_gate_running_is_red(world, monkeypatch, tmp_path):
-    # engine-release-install F1: no gate found, the engine's old copy runs.
+def test_no_gate_found_is_red(world, monkeypatch, tmp_path):
+    # engine-release-install 4.4: the engine has no gate of its own to run.
     monkeypatch.setenv("RETINUE_GATE_DIR", str(tmp_path / "no-gate"))
     rows = [
         r
         for r in by_area(doctor.run_checks(world["ctx"]), "gate")
-        if "older gate/" in r.evidence
+        if "guards can't run" in r.evidence
     ]
     assert [r.status for r in rows] == ["red"]
     assert "RETINUE_GATE_DIR" in rows[0].fix

@@ -2,7 +2,7 @@
 //  FILE     cover.test.ts
 //  PURPOSE  Task 3.1: a passed execute payload covers the nested calls it names
 //           (design D3). Real engine guards, under a temp HOME.
-//  PART OF  retinue (gate/opencode)
+//  PART OF  retinue (opencode): the engine's test of the gate it runs with
 // ----------------------------------------------------------------------------
 //  READ     Each test gets its own HOME with an instance pointer, so the
 //           delegated-run marker is read from there, as in a real install.
@@ -13,18 +13,12 @@ import { afterEach, beforeEach, expect, test } from "bun:test"
 import { spawnSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, unlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join, resolve } from "node:path"
-import {
-  answersTo,
-  checkToolCall,
-  delegatedRun,
-  endCover,
-  recordCover,
-  type ExecuteInput,
-  type GateConfig,
-} from "./gate"
+import { join } from "node:path"
+import { ENGINE, GATE, gate } from "./live_gate"
 
-const ENGINE = resolve(import.meta.dir, "../..")
+const { answersTo, checkToolCall, delegatedRun, endCover, recordCover } = gate
+type ExecuteInput = { tool: string; input: unknown; sessionID?: string; messageID?: string; id?: string }
+type GateConfig = { engineDir: string; cwd?: string }
 const savedHome = process.env.HOME
 const savedMark = process.env.RETINUE_DELEGATED
 let home = ""
@@ -62,7 +56,7 @@ beforeEach(() => {
 // instance as the engine does (bin/gate_policy.py, HOME pointed at the temp).
 function writeGatePolicy(home: string): void {
   const done = spawnSync("python3", [join(ENGINE, "bin", "gate_policy.py"), "write"], {
-    env: { ...process.env, HOME: home },
+    env: { ...process.env, HOME: home, RETINUE_GATE_DIR: GATE },
     encoding: "utf8",
   })
   if (done.status !== 0) throw new Error(`gate_policy.py write failed: ${done.stderr}`)
@@ -95,7 +89,7 @@ afterEach(() => {
   else process.env.RETINUE_DELEGATED = savedMark
 })
 
-const cfg = (): GateConfig => ({ engineDir: ENGINE, cwd: agentHome })
+const cfg = (): GateConfig => ({ engineDir: GATE, cwd: agentHome })
 
 const payload = (code: string, id = "call_1", messageID = "msg_1"): ExecuteInput => ({
   tool: "execute",

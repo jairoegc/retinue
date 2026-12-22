@@ -145,19 +145,17 @@ def check_headless_sandbox(ctx: Context, available=None) -> list:
 def check_gate_pin(ctx: Context) -> list:
     """The gate repo this engine pins (gate-standalone 1.2).
 
-    Red when no gate is found and the engine's bundled gate/ runs instead
-    (engine-release-install F1); amber when the gate is off its pin.
+    Red when no gate is found: the engine carries none of its own
+    (engine-release-install 4.4); amber when the gate is off its pin.
     """
     import gate_pin
 
-    if gate_pin.runs_bundled(engine_dir=ctx.engine_home):
-        # engine-release-install F1: an installed engine has no gate beside
-        # it, and the fallback runs the engine's older gate/ unnoticed.
-        where = gate_pin.gate_dir(engine_dir=ctx.engine_home)
+    try:
+        gate_pin.require_gate(engine_dir=ctx.engine_home)
+    except gate_pin.GateMissing as exc:
         return [Result(
-            "gate", RED,
-            f"no gate at {where}: the engine's own older gate/ runs, not the pinned gate",
-            fix=f"install the pinned gate there, or set {gate_pin.GATE_DIR_ENV}",
+            "gate", RED, f"{exc}; the guards can't run",
+            fix=f"adopt the pinned gate (bin/adopt.py gate <version>), or set {gate_pin.GATE_DIR_ENV}",
         )]  # fmt: skip
     answers = gate_pin.compare(ctx.engine_home)
     default = "check out the pinned gate, or pin it: python3 bin/gate_pin.py set"

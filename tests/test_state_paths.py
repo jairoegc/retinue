@@ -274,7 +274,9 @@ def test_writers_land_in_the_state_folder_and_never_in_the_instance(tmp_path):
     mark(state)
     env = {k: v for k, v in os.environ.items() if not k.startswith("RETINUE_")}
     env.update(
-        HOME=str(home), RETINUE_GATE_DIR=str(ENGINE), PYTHONDONTWRITEBYTECODE="1"
+        HOME=str(home),
+        RETINUE_GATE_DIR=os.environ["RETINUE_GATE_DIR"],
+        PYTHONDONTWRITEBYTECODE="1",
     )
     env["RETINUE_GATE_POLICY"] = str(tmp_path / "gate.json")
     done = subprocess.run(

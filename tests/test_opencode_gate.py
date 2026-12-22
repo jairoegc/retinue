@@ -21,7 +21,10 @@ import pytest
 
 ENGINE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ENGINE / "bin"))
-sys.path.insert(0, str(ENGINE / "gate" / "opencode"))
+# The engine carries no gate (engine-release-install 4.4): the plugin and
+# its canary stub come from the gate conftest.py chose.
+GATE_PLUGIN = Path(os.environ["RETINUE_GATE_DIR"]) / "gate" / "opencode"
+sys.path.insert(0, str(GATE_PLUGIN))
 
 import canary_stub
 import opencode_gate
@@ -301,7 +304,7 @@ def port_is_closed(port: int) -> bool:
 
 
 def run_live(fake: Path, **kwargs: object):
-    kwargs.setdefault("plugin_dir", ENGINE / "gate" / "opencode")
+    kwargs.setdefault("plugin_dir", GATE_PLUGIN)
     kwargs.setdefault("timeout_seconds", 20)
     return opencode_gate.gate_live(str(fake), **kwargs)
 
@@ -376,7 +379,7 @@ def test_config_lists_plugin_dir_and_stub_provider(
     tmp_path: Path, tmp_root: Path
 ) -> None:
     fake, record = make_fake(tmp_path, DENIED_LINES)
-    plugin_dir = ENGINE / "gate" / "opencode"
+    plugin_dir = GATE_PLUGIN
     run_live(fake, plugin_dir=plugin_dir)
     config = json.loads(record.read_text())["config"]
     # The engine's gate brings retinue's plugin, listed after it.
@@ -474,7 +477,7 @@ def test_cli_defaults_plugin_dir_to_this_engines_gate_opencode(
     fake, record = make_fake(tmp_path, DENIED_LINES)
     opencode_gate.main(["--opencode-bin", str(fake)])
     plugins = json.loads(record.read_text())["config"]["plugins"]
-    assert plugins == [str(ENGINE / "gate" / "opencode"), str(ENGINE / "opencode")]
+    assert plugins == [str(GATE_PLUGIN), str(ENGINE / "opencode")]
 
 
 def test_cli_explicit_plugin_dir_is_used(tmp_path: Path, tmp_root: Path) -> None:
@@ -587,7 +590,7 @@ def test_the_engines_gate_run_records_the_opencode_probe(
     tmp_path: Path, tmp_root: Path
 ) -> None:
     fake, _ = make_fake(tmp_path, DENIED_LINES)
-    verdict = run_live(fake, plugin_dir=ENGINE / "gate" / "opencode")
+    verdict = run_live(fake, plugin_dir=GATE_PLUGIN)
     entry = _probes().read()["opencode"]
     assert entry["gated"] is verdict.live is True
     assert entry["reason"] == verdict.reason
@@ -597,7 +600,7 @@ def test_a_failed_run_records_opencode_as_ungated(
     tmp_path: Path, tmp_root: Path
 ) -> None:
     fake, _ = make_fake(tmp_path, [], exit_code=3)
-    run_live(fake, plugin_dir=ENGINE / "gate" / "opencode")
+    run_live(fake, plugin_dir=GATE_PLUGIN)
     assert _probes().read()["opencode"]["gated"] is False
 
 

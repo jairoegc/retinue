@@ -1,7 +1,7 @@
 // ----------------------------------------------------------------------------
 //  FILE     unknown_tools.test.ts
 //  PURPOSE  Tests for D8: an unrecognised tool is gated, not passed.
-//  PART OF  retinue (gate/opencode)
+//  PART OF  retinue (opencode): the engine's test of the gate it runs with
 //  CREATED  2026-11-10
 // ----------------------------------------------------------------------------
 //  READ     The real external-writes guard runs under a temp HOME holding a
@@ -13,12 +13,13 @@ import { expect, test } from "bun:test"
 import { spawnSync } from "node:child_process"
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join, resolve } from "node:path"
-import { BUILTIN_TOOLS, checkToolCall, runGuard, toClaudeShape, type ClaudeEvent } from "./gate"
-import { TOOLS, tool } from "./product"
+import { join } from "node:path"
+import { ENGINE, GATE, gate, product } from "./live_gate"
 
-const ENGINE = resolve(import.meta.dir, "../..")
-const WRITES_GUARD = join(ENGINE, "gate", "guard_external_writes.py")
+const { BUILTIN_TOOLS, checkToolCall, runGuard, toClaudeShape } = gate
+const { TOOLS, tool } = product
+type ClaudeEvent = { hook_event_name: "PreToolUse"; tool_name: string; tool_input: Record<string, unknown>; cwd: string }
+const WRITES_GUARD = join(GATE, "gate", "guard_external_writes.py")
 
 // --[ 1. mapping ]-------------------------------------------------------------
 
@@ -50,7 +51,7 @@ test("every tool this plugin registers is judged by name", () => {
   // shipped that way. Scan the sources for exported tool("...") names.
   const names = new Set<string>()
   // Retinue's tools live in the engine's own plugin (gate-standalone D4).
-  const dir = join(import.meta.dir, "..", "..", "opencode")
+  const dir = import.meta.dir
   for (const file of readdirSync(dir)) {
     if (!file.endsWith(".ts") || file.endsWith(".test.ts")) continue
     const text = readFileSync(join(dir, file), "utf8")
@@ -131,7 +132,7 @@ function homeWithInstance(): string {
 // instance as the engine does (bin/gate_policy.py, HOME pointed at the temp).
 function writeGatePolicy(home: string): void {
   const done = spawnSync("python3", [join(ENGINE, "bin", "gate_policy.py"), "write"], {
-    env: { ...process.env, HOME: home },
+    env: { ...process.env, HOME: home, RETINUE_GATE_DIR: GATE },
     encoding: "utf8",
   })
   if (done.status !== 0) throw new Error(`gate_policy.py write failed: ${done.stderr}`)
@@ -151,7 +152,7 @@ test("delegated_run_blocks_code_mode_execute_through_real_guard", async () => {
   const home = homeWithInstance()
   await withEnv({ HOME: home, RETINUE_DELEGATED: "1" }, async () => {
     await expect(
-      checkToolCall({ engineDir: ENGINE, cwd: home }, { tool: "execute", input: { code: "1" } }),
+      checkToolCall({ engineDir: GATE, cwd: home }, { tool: "execute", input: { code: "1" } }),
     ).rejects.toThrow("delegated runs never write externally")
   })
 })
@@ -159,22 +160,22 @@ test("delegated_run_blocks_mcp_tool_of_unlisted_server", async () => {
   const home = homeWithInstance()
   await withEnv({ HOME: home, RETINUE_DELEGATED: "1" }, async () => {
     await expect(
-      checkToolCall({ engineDir: ENGINE, cwd: home }, { tool: "probe_echo", input: {} }),
+      checkToolCall({ engineDir: GATE, cwd: home }, { tool: "probe_echo", input: {} }),
     ).rejects.toThrow("delegated runs never write externally")
   })
 })
 test("delegated_run_still_allows_builtin_read_and_glob", async () => {
   const home = homeWithInstance()
   await withEnv({ HOME: home, RETINUE_DELEGATED: "1" }, async () => {
-    await checkToolCall({ engineDir: ENGINE, cwd: home }, { tool: "read", input: { path: join(home, "n.txt") } })
-    await checkToolCall({ engineDir: ENGINE, cwd: home }, { tool: "glob", input: { pattern: "*" } })
+    await checkToolCall({ engineDir: GATE, cwd: home }, { tool: "read", input: { path: join(home, "n.txt") } })
+    await checkToolCall({ engineDir: GATE, cwd: home }, { tool: "glob", input: { pattern: "*" } })
   })
 })
 test("operator_run_gets_a_draft_id_for_unknown_tool", async () => {
   const home = homeWithInstance()
   await withEnv({ HOME: home, RETINUE_DELEGATED: undefined }, async () => {
     await expect(
-      checkToolCall({ engineDir: ENGINE, cwd: home }, { tool: "execute", input: { code: "1" } }),
+      checkToolCall({ engineDir: GATE, cwd: home }, { tool: "execute", input: { code: "1" } }),
     ).rejects.toThrow("draft id")
   })
 })

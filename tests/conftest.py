@@ -6,10 +6,14 @@ sys.path.insert(0, str(ENGINE / "bin"))
 
 import os
 
-# The suite tests this checkout's own gate/, never the operator's gate
-# checkout: the engine has the gate's layout, so it stands in for it
-# (gate_pin.gate_dir). Set before any module computes its plugin dir.
-os.environ["RETINUE_GATE_DIR"] = str(ENGINE)
+# The engine carries no gate (engine-release-install 4.4): the suite runs
+# against a real one. A gate set by the caller wins; else the one the
+# operator's release.json adopts, else the checkout beside the engine.
+# Fixed before any module computes its plugin dir.
+if not os.environ.get("RETINUE_GATE_DIR"):
+    import gate_pin
+
+    os.environ["RETINUE_GATE_DIR"] = str(gate_pin.gate_dir())
 
 import instance
 
@@ -53,8 +57,9 @@ def _no_real_gate_policy(monkeypatch, tmp_path):
 def _no_real_probe_records(monkeypatch, tmp_path):
     # The OpenCode canary records its result for gate status; no test may
     # write the operator's record. Appended: bin/ wins a name clash.
-    if str(ENGINE / "gate") not in sys.path:
-        sys.path.append(str(ENGINE / "gate"))
+    gate = os.path.join(os.environ["RETINUE_GATE_DIR"], "gate")
+    if gate not in sys.path:
+        sys.path.append(gate)
     import probes
 
     monkeypatch.setattr(probes, "PROBES_FILE", tmp_path / "probes.json")

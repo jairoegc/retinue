@@ -224,9 +224,9 @@ def task_fields(request: dict, kind: str) -> dict:
 
 def secret_in(text: str) -> str | None:
     """The secrets guard's token patterns, applied to a message body."""
-    gate_dir = Path(__file__).resolve().parent.parent / "gate"
-    if str(gate_dir) not in sys.path:
-        sys.path.insert(0, str(gate_dir))
+    import gate_pin
+
+    gate_pin.require_gate()
     from guard_secrets import TOKEN_PATTERNS
 
     for label, pattern in TOKEN_PATTERNS.items():

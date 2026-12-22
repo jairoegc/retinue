@@ -1,7 +1,7 @@
 # Fake secrets are assembled at runtime so this file never trips the hook
 # it tests when an agent edits it.
 
-from gate_helpers import HOOKS_DIR, decision, reason
+from gate_helpers import ENGINE, HOOKS_DIR, decision, reason
 
 HOOK = "guard_secrets.py"
 FAKE_AWS_KEY = "AKIA" + "Q" * 16
@@ -77,8 +77,6 @@ def test_agent_forging_an_approval_marker_is_denied(run_hook):
 def test_malformed_event_fails_closed(home):
     import subprocess
     import sys
-
-    from gate_helpers import HOOKS_DIR
 
     done = subprocess.run(
         [sys.executable, str(HOOKS_DIR / HOOK)],
@@ -205,7 +203,7 @@ def test_server_password_variable_in_a_command_is_denied(run_hook):
 # The script name is assembled so an agent running this file's commands
 # through the gate is not refused by the rule under test.
 
-MAILBOX_SCRIPT = HOOKS_DIR.parent / "bin" / ("mailbox" + ".py")
+MAILBOX_SCRIPT = ENGINE / "bin" / ("mailbox" + ".py")
 
 
 def shell(command: str, cwd: str = "/tmp") -> dict:
@@ -270,7 +268,9 @@ def test_mailbox_views_only_from_the_orchestrator(run_hook, home, instance_dir):
     assert "operator's view" in reason(denied)
 
 
-def test_mailbox_close_and_sweep_only_from_the_orchestrator(run_hook, home, instance_dir):
+def test_mailbox_close_and_sweep_only_from_the_orchestrator(
+    run_hook, home, instance_dir
+):
     for tail in ("sweep --dry-run", "close 3 --reason 'stale'"):
         command = f"python3 {MAILBOX_SCRIPT} {tail}"
         ok = run_hook(

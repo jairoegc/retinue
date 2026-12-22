@@ -17,7 +17,6 @@
 import logging
 import os
 import subprocess
-import sys
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -33,9 +32,9 @@ def _binary(opt: Path) -> Path | None:
 
 
 def _secret_in(text: str) -> str | None:
-    gate_dir = Path(__file__).resolve().parent.parent / "gate"
-    if str(gate_dir) not in sys.path:
-        sys.path.insert(0, str(gate_dir))
+    import gate_pin
+
+    gate_pin.require_gate()
     from guard_secrets import TOKEN_PATTERNS
 
     for label, pattern in TOKEN_PATTERNS.items():

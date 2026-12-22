@@ -57,7 +57,8 @@ plain "planner / admin / docs" office to a themed crew.
          doing recurring work with its own tools ("the weekly report every
          Monday")
 
- gate ── this engine's gate/ hooks, installed in every agent repo: blocks
+ gate ── the retinue-gate product's hooks (pinned in gate.pin.json),
+         installed in every agent repo: blocks
          secrets, state writes by the wrong owner, writes outside an
          agent's home and its write grants, and any external write without
          your `approve <id>`
