@@ -103,8 +103,91 @@ def test_an_engine_whose_pin_differs_from_the_adopted_gate_is_refused(world, tmp
     new.mkdir()
     (new / "gate.pin.json").write_text(json.dumps({"version": "0.3.0", "commit": "x"}))  # fmt: skip
     data = release.read(world["rel"])
-    with pytest.raises(adopt.AdoptError, match="adopt the gate first"):
+    with pytest.raises(adopt.AdoptError, match=r"adopt both \(adopt.py engine <version> --with-gate 0.3.0\)"):  # fmt: skip
         adopt.check_pair("engine", new, data, world["engine"])
+
+
+def engine_release(world, version: str, pins: str) -> Path:
+    """An installed engine folder that pins gate `pins`."""
+    new = world["opt"] / "engine" / version
+    new.mkdir(parents=True)
+    (new / "INSTALL.json").write_text(json.dumps({"commit": "e" * 40, "source": "src/retinue"}))  # fmt: skip
+    (new / "gate.pin.json").write_text(json.dumps({"version": pins, "commit": "x"}))
+    return new
+
+
+def pair_world(world, engine_canary=None):
+    """Gate 0.2.0 adopted (release.json now knows its source); engine 0.5.0
+    installed, pinning gate 0.3.0. Returns adopt_pair's keyword arguments
+    and the calls each canary saw."""
+    adopt.adopt("gate", "0.2.0", **world["kw"])
+    engine_release(world, "0.5.0", "0.3.0")
+    calls = []
+
+    def gate_ok(new):
+        calls.append(("gate", new, None))
+        return True, "fine"
+
+    def engine_ok(new, gate=None):
+        calls.append(("engine", new, gate))
+        return True, "fine"
+
+    kw = {
+        "release_file": world["rel"],
+        "engine_dir": world["engine"],
+        "opt": world["opt"],
+        "canaries": {"gate": gate_ok, "engine": engine_canary or engine_ok},
+    }
+    return kw, calls
+
+
+def test_a_pair_runs_both_canaries_flips_both_and_records_both(world):
+    kw, calls = pair_world(world)
+    pair = adopt.adopt_pair("0.5.0", "0.3.0", **kw)
+    gate = world["opt"] / "gate/0.3.0"
+    assert calls == [("gate", gate, None), ("engine", world["opt"] / "engine/0.5.0", gate)]  # fmt: skip
+    assert current(world, "gate") == "0.3.0" and current(world, "engine") == "0.5.0"
+    products = release.read(world["rel"])["products"]
+    assert products["gate"] == pair["gate"] and products["engine"] == pair["engine"]
+    assert [h["version"] for h in pair["gate"]["history"]] == ["0.2.0"]
+    assert pair["engine"]["commit"] == "e" * 40 and pair["engine"]["history"] == []
+
+
+def test_a_pair_whose_engine_pins_another_gate_is_refused(world):
+    kw, calls = pair_world(world)
+    before = world["rel"].read_text()
+    with pytest.raises(adopt.AdoptError, match="engine 0.5.0 pins gate 0.3.0, not 0.1.0"):  # fmt: skip
+        adopt.adopt_pair("0.5.0", "0.1.0", **kw)
+    assert calls == [] and world["rel"].read_text() == before
+    assert current(world, "gate") == "0.2.0"
+    assert not (world["opt"] / "engine/current").exists()
+
+
+def test_a_pair_whose_gate_canary_fails_changes_nothing(world):
+    kw, calls = pair_world(world)
+    kw["canaries"]["gate"] = lambda new: (False, "push ran")
+    before = world["rel"].read_text()
+    with pytest.raises(adopt.AdoptError, match="gate canary failed, nothing changed: push ran"):  # fmt: skip
+        adopt.adopt_pair("0.5.0", "0.3.0", **kw)
+    assert calls == []  # the engine canary never ran
+    assert current(world, "gate") == "0.2.0" and world["rel"].read_text() == before
+    assert not (world["opt"] / "engine/current").exists()
+
+
+def test_a_pair_whose_engine_canary_fails_changes_nothing(world):
+    kw, _ = pair_world(world, engine_canary=lambda new, gate=None: (False, "no deny"))
+    before = world["rel"].read_text()
+    with pytest.raises(adopt.AdoptError, match=r"engine canary \(with gate 0.3.0\) failed, nothing changed: no deny"):  # fmt: skip
+        adopt.adopt_pair("0.5.0", "0.3.0", **kw)
+    assert current(world, "gate") == "0.2.0" and world["rel"].read_text() == before
+    assert not (world["opt"] / "engine/current").exists()
+
+
+@pytest.mark.parametrize("argv", [["gate", "0.3.0"], ["engine", "--previous"]])  # fmt: skip
+def test_with_gate_goes_only_with_an_engine_version(argv, capsys):
+    with pytest.raises(SystemExit):
+        adopt.main([*argv, "--with-gate", "0.3.0"])
+    assert "--with-gate goes with: engine <version>" in capsys.readouterr().err
 
 
 def test_previous_flips_back_and_keeps_history_straight(world):

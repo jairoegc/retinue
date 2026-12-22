@@ -14,12 +14,15 @@
 #           --restart-server too, because restarting it ends live sessions.
 #  GOTCHA   A failed canary leaves `current` and release.json untouched.
 #           The gate and the engine must agree: the engine's gate.pin.json
-#           names the gate version it works with.
+#           names the gate version it works with. An engine that moves the
+#           pin is adopted with its gate (--with-gate): both canaries, the
+#           engine's against the new gate, then both flips.
 # ----------------------------------------------------------------------------
 """Adopt an installed release of a product.
 
 Usage:
     python3 bin/adopt.py <product> <version>    # install if missing, canary, flip
+    python3 bin/adopt.py engine <version> --with-gate <version>   # a pin bump: both at once
     python3 bin/adopt.py <product> --previous   # flip back to the last adopted
     python3 bin/adopt.py <product> --dev <dir>  # run a checkout on purpose
     python3 bin/adopt.py <product> --no-dev     # back to the adopted version
@@ -119,11 +122,14 @@ def engine_box(new: Path, scratch: Path, instance_home: Path) -> list:
     return box + ["--unshare-net", "--die-with-parent", "--chdir", str(inst)]
 
 
-def canary_engine(new: Path, delegate_to: str | None = None) -> tuple:
+def canary_engine(
+    new: Path, delegate_to: str | None = None, gate: Path | None = None
+) -> tuple:
     """The new engine, sandboxed against a scratch instance: its instance
     check, its gate policy (the gate must accept it), the doctor, and one
-    delegation answered by the canary stub (delegate_canary.py) through the
-    gate that runs now. `delegate_to` defaults to the doctor agent."""
+    delegation answered by the canary stub (delegate_canary.py) through
+    `gate` (a gate root), else the gate that runs now. `delegate_to`
+    defaults to the doctor agent."""
     import delegate_canary
     import gate_pin
     import instance
@@ -138,7 +144,7 @@ def canary_engine(new: Path, delegate_to: str | None = None) -> tuple:
         home = instance.resolve_pointer(instance.DEFAULT_POINTER)
         box = engine_box(new, scratch, home) + [
             "env",
-            f"{gate_pin.GATE_DIR_ENV}={gate_pin.gate_dir()}",
+            f"{gate_pin.GATE_DIR_ENV}={gate or gate_pin.gate_dir()}",
             f"{delegate_canary.SCRATCH_ENV}={scratch / 'instance'}",
         ]
         bin_dir = new / "bin"
@@ -224,12 +230,12 @@ def check_pair(name: str, new: Path, data: dict | None, engine_dir: Path) -> Non
         want = _pin_version(engine or engine_dir)
         got = (new / "VERSION").read_text().strip() if (new / "VERSION").exists() else None  # fmt: skip
         if want and got != want:
-            raise AdoptError(f"the engine pins gate {want}; this is {got or 'unversioned'}")  # fmt: skip
+            raise AdoptError(f"the engine pins gate {want}; this is {got or 'unversioned'}: adopt it with the engine that pins it (adopt.py engine <version> --with-gate {got})")  # fmt: skip
     if name == "engine" and "gate" in products:
         want = _pin_version(new)
         got = products["gate"]["version"]
         if want and got != want:
-            raise AdoptError(f"this engine pins gate {want}; gate {got} is adopted: adopt the gate first or with it")  # fmt: skip
+            raise AdoptError(f"this engine pins gate {want}; gate {got} is adopted: adopt both (adopt.py engine <version> --with-gate {want})")  # fmt: skip
 
 
 def flip(link: Path, version: str) -> None:
@@ -265,38 +271,94 @@ def adopt(
 ) -> dict:
     """Install if missing, run the canary, flip `current`, record. Returns
     the product's new release.json entry."""
-    data = release.read(release_file) or {"products": {}}
-    if opt is not None:
-        data["opt"] = str(opt)
-    root = release.opt_dir(data) / name
-    new = root / version
-    if not new.exists():
-        src = source or release.source_dir(name, data, engine_dir)
-        try:
-            installer(name, f"v{version}", src, release.opt_dir(data))
-        except install.InstallError as exc:
-            raise AdoptError(str(exc)) from exc
-        source = src
-    marker = json.loads((new / install.MARKER).read_text())
+    data = _read(release_file, opt)
+    new, source = _prepare(name, version, data, engine_dir, source, installer)
     check_pair(name, new, data, engine_dir)
     ok, reason = canaries[name](new)
     if not ok:
         raise AdoptError(f"canary failed, nothing changed: {reason}")
+    entry = _entry(data, name, new, source)
+    flip(new.parent / release.CURRENT, version)
+    data["products"][name] = entry
+    release.write(data, release_file)
+    return entry
+
+
+def adopt_pair(
+    engine_version: str,
+    gate_version: str,
+    *,
+    release_file: Path,
+    engine_dir: Path = ENGINE_DIR,
+    opt: Path | None = None,
+    canaries: dict = CANARIES,
+    installer=install.install,
+) -> dict:
+    """An engine and the gate it pins, as one adoption: both installed if
+    missing, the gate's canary, the engine's against the new gate, then both
+    flips and one release.json write. Any failure changes nothing. Returns
+    {"engine": entry, "gate": entry}. Sources come from release.json."""
+    data = _read(release_file, opt)
+    gate, gate_src = _prepare("gate", gate_version, data, engine_dir, None, installer)
+    engine, engine_src = _prepare("engine", engine_version, data, engine_dir, None, installer)  # fmt: skip
+    want = _pin_version(engine)
+    got = (gate / "VERSION").read_text().strip() if (gate / "VERSION").exists() else None  # fmt: skip
+    if want != got:
+        raise AdoptError(f"engine {engine_version} pins gate {want}, not {got or 'an unversioned gate'}")  # fmt: skip
+    ok, reason = canaries["gate"](gate)
+    if not ok:
+        raise AdoptError(f"gate canary failed, nothing changed: {reason}")
+    ok, reason = canaries["engine"](engine, gate=gate)
+    if not ok:
+        raise AdoptError(f"engine canary (with gate {gate_version}) failed, nothing changed: {reason}")  # fmt: skip
+    entries = {
+        "gate": _entry(data, "gate", gate, gate_src),
+        "engine": _entry(data, "engine", engine, engine_src),
+    }
+    # The gate first: until the engine flips too, the running engine is
+    # paired with a gate one patch newer, never with a gate it is older than.
+    flip(gate.parent / release.CURRENT, gate_version)
+    flip(engine.parent / release.CURRENT, engine_version)
+    data["products"].update(entries)
+    release.write(data, release_file)
+    return entries
+
+
+def _read(release_file: Path, opt: Path | None) -> dict:
+    data = release.read(release_file) or {"products": {}}
+    if opt is not None:
+        data["opt"] = str(opt)
+    return data
+
+
+def _prepare(name, version, data, engine_dir, source, installer) -> tuple:
+    """The version folder, installed if missing, and the source it came from
+    (None when it was already there)."""
+    new = release.opt_dir(data) / name / version
+    if not new.exists():
+        source = source or release.source_dir(name, data, engine_dir)
+        try:
+            installer(name, f"v{version}", source, release.opt_dir(data))
+        except install.InstallError as exc:
+            raise AdoptError(str(exc)) from exc
+    return new, source
+
+
+def _entry(data: dict, name: str, new: Path, source: Path | None) -> dict:
+    """The product's next release.json entry; the one it replaces goes to
+    history."""
+    marker = json.loads((new / install.MARKER).read_text())
     old = data["products"].get(name)
     history = list((old or {}).get("history", []))
-    if old and old["version"] != version:
+    if old and old["version"] != new.name:
         history.append({"version": old["version"], "commit": old["commit"], "until": _now()})  # fmt: skip
-    entry = {
-        "version": version,
+    return {
+        "version": new.name,
         "commit": marker["commit"],
         "source": str(source or (old or {}).get("source") or marker.get("source")),
         "dev": (old or {}).get("dev"),
         "history": history[-HISTORY_KEEP:],
     }
-    flip(root / release.CURRENT, version)
-    data["products"][name] = entry
-    release.write(data, release_file)
-    return entry
 
 
 def previous(name: str, *, release_file: Path, **kw) -> dict:
@@ -340,10 +402,17 @@ def main(argv: list | None = None) -> int:
     parser.add_argument("--source", type=Path)
     parser.add_argument("--restart", action="store_true")
     parser.add_argument("--restart-server", action="store_true")
+    parser.add_argument("--with-gate", metavar="VERSION")
     args = parser.parse_args(argv)
+    if args.with_gate and (args.product != "engine" or not args.version):
+        parser.error("--with-gate goes with: engine <version> --with-gate <version>")
     path = release.default_file()
     try:
-        if args.dev or args.no_dev:
+        if args.with_gate:
+            pair = adopt_pair(args.version.removeprefix("v"), args.with_gate.removeprefix("v"), release_file=path, opt=args.opt)  # fmt: skip
+            for name in ("gate", "engine"):
+                print(f"adopted {name} {pair[name]['version']} ({pair[name]['commit'][:7]})")  # fmt: skip
+        elif args.dev or args.no_dev:
             entry = set_dev(args.product, args.dev and args.dev.expanduser().resolve(), release_file=path)  # fmt: skip
             print(f"{args.product} runs from {entry['dev'] or 'its adopted version ' + entry['version']}")  # fmt: skip
         elif args.previous:
