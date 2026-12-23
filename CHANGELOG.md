@@ -8,6 +8,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **One work item flow (EST-30).** `bin/workflow.py start|status|ready|release`,
+  `devtask.py start --item`, a session rule block from `orgs.<org>.workflow`,
+  and the doctor's `flow` area. An org without `workflow` works as before.
+- **`bin/oc_api_canary.py`** checks the server API on an OpenCode version.
+- **OpenCode automations are off** in every config the engine writes (EST-29).
 - **`notify.approvals.*` covers every org.** A named org entry wins, so one
   org can stay pointers-only after the wildcard opens the rest. The operator
   approved ntfy bodies for every org (personal and internal) on 2026-12-09.
