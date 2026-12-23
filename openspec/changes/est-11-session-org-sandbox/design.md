@@ -77,3 +77,13 @@ orgs, a box that cannot be built refuses the command and says why.
   repo; the operator writes it.
 - [An OpenCode upgrade changes `shell` or the session variable] → the canary
   runs one boxed command before a version is adopted.
+
+## OpenCode 2.6.7 (measured in EST-29)
+
+- `OPENCODE_SESSION_ID` reaches the shell, as in 2.2.7.
+- A foreground shell call moves to the background after at most 10 minutes:
+  the boxed command must keep its box then.
+- Subagents run in the background and nest two levels: record every
+  descendant session, not only direct children.
+- Plugins load in the background: an unknown session stays refused, and the
+  rollout proves the first call after a server start is gated.

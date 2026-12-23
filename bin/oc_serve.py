@@ -71,6 +71,7 @@ def build_config(roster: dict, plugin_dir: Path) -> dict:
         # The title request bypasses the plugin's context hook and carries
         # the first user message to the provider (session-context NOTES).
         "agent": {"title": {"disable": True}},
+        "automations": False,
     }
 
 

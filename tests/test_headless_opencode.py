@@ -277,6 +277,7 @@ def test_prepare_account_creates_xdg_dirs_and_config_but_no_home(tmp_path):
     assert body == {
         "$schema": "https://opencode.ai/config.json",
         "provider": {"p": {"k": 1}},
+        "automations": False,
     }
 
 

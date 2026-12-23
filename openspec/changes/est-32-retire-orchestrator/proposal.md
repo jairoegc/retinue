@@ -47,3 +47,11 @@ exception in the sandbox and in the messaging rules.
 - About 55 engine files mention the orchestrator, many as the owner of a state
   file. That owner becomes the engine.
 - `est-12-product-boundaries` describes the products after this change.
+
+## OpenCode 2.6.7 (measured in EST-29)
+
+OpenCode now ships `session.create` and `session.prompt`, on by default. They
+skip the mailbox, its budgets and org limits, and today only the gate's
+unknown-call card stops them. Decide here whether to deny them.
+`opencode run` waits for a background subagent, so a delegation that uses one
+still returns its full answer.

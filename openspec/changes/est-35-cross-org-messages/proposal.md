@@ -34,3 +34,8 @@ operator's judgement; code only refuses what the secrets guard recognises.
 - The mailbox's address check and the message tool.
 - `retinue-gate`: the message tool raises a card when the recipient is in
   another org.
+
+## OpenCode 2.6.7 (measured in EST-29)
+
+OpenCode's own `session.prompt` can message a session in another folder. The
+closed-by-default rule must cover it, not only the mailbox.

@@ -37,3 +37,8 @@ Scheduled routines, the gate and the sandbox stay.
 - Dev tasks on Copilot do not use swarm and stay.
 - A repo that leaves the roster can still be mailed and opened as the implicit
   agent of its folder.
+
+## OpenCode 2.6.7 (measured in EST-29)
+
+Built-in automations stay off (EST-29) and do not replace scheduled routines:
+a shell automation is approved once and then runs outside the gate.

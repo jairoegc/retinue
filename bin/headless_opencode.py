@@ -327,6 +327,9 @@ def prepare_account(
     config: dict = {
         "$schema": "https://opencode.ai/config.json",
         "provider": provider_block,
+        # OpenCode 2.4 automations run shell on a timer after one approval,
+        # outside the tool hooks the gate judges. Scheduling is bin/schedule.py.
+        "automations": False,
     }
     if plugin_dir is not None:
         config["plugins"] = plugin_list(plugin_dir)

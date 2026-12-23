@@ -54,3 +54,10 @@ unit and restoring T3's server address.
   and close.
 - [Turns sent through T3 run with Full access] → the gate's card and the
   boxes do not depend on T3's mode; task 1.3 proves it again under T3.
+
+## OpenCode 2.6.7 (measured in EST-29)
+
+- The embedded web UI needs a recent browser (Chrome or Edge 137, Firefox
+  153, Safari or iOS 27) and new pairing; session cookies are gone.
+- T3 starts OpenCode with its own config: check that `automations` is off
+  there too.

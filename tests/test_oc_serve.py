@@ -60,6 +60,7 @@ def test_build_config_without_roster_blocks_has_only_default_provider():
         "plugins": [str(PLUGIN)],
         "provider": {"claude-agent": DEFAULT_CLAUDE_BLOCK},
         "agent": {"title": {"disable": True}},
+        "automations": False,
     }
 
 
