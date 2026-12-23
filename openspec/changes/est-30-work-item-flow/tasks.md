@@ -1,0 +1,26 @@
+# Tasks
+
+## 1. Settings and names (tests first)
+
+- [ ] 1.1 `bin/instance.py`: load and check `orgs.<org>.workflow`; `instance.example` shows one Jira and one Linear org
+- [ ] 1.2 `bin/workflow.py`: build and check the branch, change and commit names from key, slug and type
+- [ ] 1.3 `workflow.py start`: branch and change together, all or nothing; spikes without a change
+
+## 2. Status
+
+- [ ] 2.1 Stage from git and OpenSpec, for one repo; tested on a scratch repo at each stage
+- [ ] 2.2 `workflow.py status [--item KEY --status NAME]`: one line per item, mismatches, "no item"
+- [ ] 2.3 `workflow.py ready`: yes or no for a pull request, with the reason
+
+## 3. Use
+
+- [ ] 3.1 `devtask.py start --item`; the key in the task record and in `list`
+- [ ] 3.2 Session rule block from the org's settings, at most 1 KiB
+- [ ] 3.3 Doctor: broken `workflow` settings, and open changes with no item, as a note
+
+## 4. Rollout
+
+- [ ] 4.1 Operator: Linear states and merge rules in EST and PRO, then CHI
+- [ ] 4.2 Operator: `workflow` settings for `jairoegc`; run one real EST item through every stage
+- [ ] 4.3 PR to the work org's guide repo: QA before the PR, archive inside the PR
+- [ ] 4.4 Check the live Jira status names, then settings for `the work org`; the other orgs after

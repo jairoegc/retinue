@@ -1,0 +1,56 @@
+# Design
+
+## Context
+
+Known from the spike (T3 0.1.13, OpenCode 2.2.7): T3 stops an unused
+OpenCode somewhere between 90 seconds and 7 minutes after the last turn.
+`t3 thread send` starts it again and the agent remembers the conversation.
+`t3 thread start` prints a log line before the id, so scripts take the last
+line. Not tested: our own mail code driving the wake, and T3 launching the
+boxed binary.
+
+## Decisions
+
+### D1. The wrapper is the only entry point
+T3's provider points at one executable installed with the engine. It resolves
+the pinned OpenCode, sets the config and environment `oc_serve.py` builds
+today, starts the outer box and execs the binary. It refuses to start when
+the pinned version or the plugin is missing, so an update from T3's button
+cannot swap the binary unnoticed.
+
+### D2. The plugin is the source of session facts
+`est-11-session-org-sandbox` already has the plugin record id, folder, agent
+and org. This change adds the title and the T3 thread. Everything that asked
+the server's API reads those records.
+
+Matching a thread to its session is the weak point: today the engine finds a
+new session by title and folder through the API. Task 1.2 checks what T3
+exposes. If it exposes nothing, the first message carries a one-time mark
+that the plugin reads and removes.
+
+### D3. A host service delivers mail
+Today the delivery tick runs inside the plugin, so it stops with OpenCode. A
+user timer runs it on the host instead, and a path unit triggers it as soon
+as a message is stored. It wakes through `t3 thread send` and opens through
+`t3 thread start`. The T3 login stays out of every box that way.
+
+"Busy" and "idle" come from the plugin's records. An OpenCode that is off
+counts as idle.
+
+### D4. No fallback
+One path is the point of the change. If T3 is down, the message stays unread,
+the operator is notified through ntfy, and the next tick tries again.
+
+### D5. Order of the switch
+Add the new path, move callers one module at a time, run both for a week with
+our unit stopped but installed, then delete it. Going back is starting the
+unit and restoring T3's server address.
+
+## Risks
+
+- [T3 becomes a single point of failure] → its service restarts by itself,
+  the doctor checks it, and headless routines do not depend on it.
+- [T3 changes its CLI output] → T3 is pinned; the canary covers start, send
+  and close.
+- [Turns sent through T3 run with Full access] → the gate's card and the
+  boxes do not depend on T3's mode; task 1.3 proves it again under T3.

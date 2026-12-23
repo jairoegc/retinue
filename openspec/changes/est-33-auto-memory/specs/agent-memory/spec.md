@@ -1,0 +1,56 @@
+## ADDED Requirements
+
+### Requirement: Memory stays inside its org and its agent
+Each org SHALL have its own local store and each agent its own project in it.
+A session SHALL reach only its own org's store. Cloud and synchronisation
+SHALL be off.
+
+#### Scenario: Another org's memory
+- **WHEN** an Acme session searches for a Globex project
+- **THEN** it finds nothing
+
+### Requirement: Notes are captured without the agent and without plan tokens
+After a session rests, code SHALL take the rules and decisions from its
+compaction summaries, the operator's corrections and its key learnings, and
+store them as candidates with agent, session and date. No provider that spends
+plan tokens SHALL be called. Text the secrets guard refuses SHALL NOT be
+stored.
+
+#### Scenario: The agent never saved anything
+- **WHEN** a session compacts and ends without calling a memory tool
+- **THEN** its decisions are stored as candidates at the next run
+
+#### Scenario: Past sessions
+- **WHEN** capture is turned on for an agent
+- **THEN** its earlier sessions are processed once, oldest first
+
+### Requirement: New notes are reviewed against the old ones
+Each new note SHALL be compared with the similar notes of the same agent. The
+same note SHALL add one supporting session. A contradiction SHALL keep the
+newer note and archive the older. No note SHALL be deleted. When the local
+model does not answer, the note SHALL wait as a candidate.
+
+#### Scenario: A decision changed
+- **WHEN** a new note contradicts a confirmed one
+- **THEN** the older is archived with a link to the newer, and can still be read
+
+#### Scenario: Local model down
+- **WHEN** the local model is not reachable
+- **THEN** candidates are stored and compared at a later run
+
+### Requirement: A note is confirmed by a second session or by the operator
+A candidate SHALL become memory only when a different session supports it or
+the operator confirms it. Repeats inside one session SHALL count once.
+
+#### Scenario: Repeated in seven summaries of one session
+- **WHEN** a bullet appears in every summary of one long session
+- **THEN** it is still a candidate
+
+### Requirement: Recall is bounded and dated
+A session SHALL start with at most 4 KiB of its agent's confirmed notes, each
+with its date. Candidates and archived notes SHALL appear only in a search and
+SHALL say what they are. Memory SHALL NOT count as an approval or as a rule.
+
+#### Scenario: New session
+- **WHEN** a session starts for an agent with 200 confirmed notes
+- **THEN** it receives at most 4 KiB, and the rest is found by searching

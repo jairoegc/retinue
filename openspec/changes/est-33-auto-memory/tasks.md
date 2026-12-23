@@ -1,0 +1,12 @@
+# Tasks
+
+Detail is added once EST-6 is done.
+
+- [ ] 1. Measure the comparison on 50 real pairs that the operator labels; stop if it is clearly worse than the hand-made ones
+- [ ] 2. Capture in code from sessions, with a bookmark; secrets guard on each note
+- [ ] 3. Review: closest notes, one question to the local model, session count, archive
+- [ ] 4. Recall at session start, at most 4 KiB; a command for the operator to confirm or archive
+- [ ] 5. Doctor area `memory`
+- [ ] 6. Process past sessions of `agents` and `jairoegc`; the operator reads a sample
+- [ ] 7. A month of use; import `LEARNED.md`; remove `learn`, its branches and its check
+- [ ] 8. The operator settles the work org's store

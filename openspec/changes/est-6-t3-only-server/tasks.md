@@ -1,0 +1,29 @@
+# Tasks
+
+## 1. Spike (scratch T3; the operator runs the `t3` commands)
+
+- [ ] 1.1 T3 launches the wrapper with the outer box; a real reply on both Claude accounts
+- [ ] 1.2 How a T3 thread is matched to its OpenCode session without the server API
+- [ ] 1.3 The gate's card still appears in Full access, and "allow for workspace" does not widen it
+- [ ] 1.4 A host timer wakes a stopped OpenCode and the agent keeps its context
+- [ ] 1.5 Record the results; stop if 1.1 or 1.3 fails
+
+## 2. New path (tests first)
+
+- [ ] 2.1 The wrapper: pin, config, environment, box, refusals
+- [ ] 2.2 Plugin: title, thread and busy state in the session record
+- [ ] 2.3 Host delivery: timer and path unit
+- [ ] 2.4 `front_end.py`: open, send and close without the server
+
+## 3. Move the callers
+
+- [ ] 3.1 `spawn`, `devtask`, `notify`
+- [ ] 3.2 `session_spend`, `opencode_sessions`, `agent_match`, `annotate`
+- [ ] 3.3 Doctor: `instance`, `mailbox`, `opencode`, `phone`
+- [ ] 3.4 `brief`: only if EST-34 has not removed it by then
+
+## 4. Switch
+
+- [ ] 4.1 Operator sets the provider in T3; our unit stopped but installed
+- [ ] 4.2 One week of real use: summon, mail, dev task, approved push, phone
+- [ ] 4.3 Remove the unit, the health timer, the password and the dead code
