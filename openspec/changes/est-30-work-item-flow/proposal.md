@@ -27,11 +27,13 @@ that org's guides.
   | selected | none | none | definition linked from the item |
   | in progress | branch from the integration branch | propose, apply | official docs read, linked in the proposal |
   | freeze | branch kept | change kept | reason in a comment |
-  | QA | branch pushed | tasks done, change verified | page draft started |
-  | refactor (QA failed) | same branch | tasks added | none |
-  | ready to release (QA passed) | PR to the integration branch | archived in that same PR | page draft linked in the PR |
-  | released | promoted to production, tagged | none | page published after human review |
+  | QA | PR to the integration branch open; its review is the QA | tasks done; archived in the PR once QA passes | page draft linked in the PR |
+  | refactor (QA failed) | same branch, same PR | tasks added | none |
+  | ready to release | merged to the integration branch, then PR to `stage` where a larger integration QA may run | none | none |
+  | released | merged to production, with a semver tag and, where it applies, its package or binary | none | page published after human review |
 
+- **QA is a loop.** A failed review sends the item to refactor and back to QA
+  on the same PR, as many times as needed.
 - **Each org declares its own values** in the instance: tracker statuses,
   release branches and where official docs live. An org without Confluence
   keeps them as Markdown in each repo's `docs/`.
@@ -63,5 +65,6 @@ that org's guides.
   `hooks/session_context.py`, a doctor check, `instance.example`.
 - Instance: `orgs.<org>.workflow` for each org (the operator's file).
 - By hand, by the operator: the missing Linear states and the merge rules.
-- the work org's guide has lines that contradict two approved points (QA before
-  the PR, archive inside the PR). They change in that repo, by its own PR.
+- That org's guide differs on two points (QA in the PR to `dev`, archive
+  inside that PR). The operator postponed that edit on 2026-12-23.
+- Not here: automatic deployment to edge devices. It gets its own item.

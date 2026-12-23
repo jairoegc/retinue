@@ -10,7 +10,8 @@
 
 - [ ] 2.1 Stage from git and OpenSpec, for one repo; tested on a scratch repo at each stage
 - [ ] 2.2 `workflow.py status [--item KEY --status NAME]`: one line per item, mismatches, "no item"
-- [ ] 2.3 `workflow.py ready`: yes or no for a pull request, with the reason
+- [ ] 2.3 `workflow.py ready`: yes or no for merging the pull request, with the reason
+- [ ] 2.4 Release facts: branches reached, semver tag, artifact to confirm
 
 ## 3. Use
 
@@ -21,6 +22,6 @@
 ## 4. Rollout
 
 - [ ] 4.1 Operator: Linear states and merge rules in EST and PRO, then CHI
-- [ ] 4.2 Operator: `workflow` settings for `jairoegc`; run one real EST item through every stage
-- [ ] 4.3 PR to the work org's guide repo: QA before the PR, archive inside the PR
-- [ ] 4.4 Check the live Jira status names, then settings for `the work org`; the other orgs after
+- [ ] 4.2 Operator: `workflow` settings for `jairoegc`; run one real EST item through every stage, with one failed QA
+- [ ] 4.3 Later, on the operator's word: PR to the work org's guide repo (QA in the PR to `dev`, archive inside it)
+- [ ] 4.4 The other orgs; the work org after 4.3 and a check of its live Jira status names

@@ -54,8 +54,7 @@ sessions, and to spend no plan tokens.
   the `learn` skill, the doctor.
 - Sessions that never compact give only corrections and `Key Learnings`.
 
-## Open question
+## Scope
 
-the work org's sessions: whether this new store of company content needs the
-CTO's approval. Until the operator says so, it covers only `agents` and
-`jairoegc`.
+Every org, the work org included. The operator confirmed on 2026-12-23 that its
+local store needs no further approval. It starts with `agents` and `jairoegc`.

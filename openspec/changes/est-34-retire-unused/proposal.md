@@ -14,7 +14,7 @@ checks. Numbers from `docs/feature-review.md` in the instance.
 |---|---|---|
 | Swarm | never delegated to | remove the agent, its binding and its budget line |
 | Scheduled checks ("tell me when X") | none exists | remove; a routine with an expiry covers it |
-| Morning brief | its run folder exists; no timer seen on 2026-12-14 | remove, once the operator confirms it is not used |
+| Morning brief | its run folder exists; no timer seen on 2026-12-14 | remove; the operator confirmed on 2026-12-23 that it is not used |
 | Knowledge proposals | 0 ever made | remove proposals; search and read stay |
 | Spend | collected every 5 minutes, never seen | keep the data, which the budgets read; collect hourly; one monthly notice |
 | Agents with no use | see the review | the operator picks which leave the roster |

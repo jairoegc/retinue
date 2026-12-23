@@ -57,23 +57,51 @@ does not match that stage SHALL be reported as a mismatch. Work without a key
 SHALL be listed as having no item.
 
 #### Scenario: Merged but not released
-- **WHEN** a branch is merged to the integration branch and not to the last
-  release branch
-- **THEN** its stage is `ready`, not `released`
+- **WHEN** a branch is merged to the integration branch and to `stage`, and not
+  to the last release branch
+- **THEN** its stage is `ready`, and the line names `stage` as reached
 
 #### Scenario: Tracker ahead of the work
 - **WHEN** the caller passes status `QA` for an item whose change has open tasks
 - **THEN** the line shows the mismatch and names the open tasks
 
-### Requirement: The change is archived in the pull request that ships it
-The flow SHALL place QA on the feature branch, before the pull request to the
-integration branch, and SHALL archive the change on that branch before the
-pull request opens.
+### Requirement: QA is the review of the pull request to the integration branch
+The flow SHALL place QA on the open pull request from the feature branch to the
+integration branch. A failed QA SHALL move the work to `refactor` on the same
+branch and pull request, and back to `qa` when it is fixed, with no limit on
+the rounds.
 
-#### Scenario: Pull request with an open change
+#### Scenario: QA fails twice
+- **WHEN** a pull request fails its review twice and passes the third time
+- **THEN** the same branch, change and pull request were used throughout
+
+#### Scenario: Integration QA fails in stage
+- **WHEN** work already merged to the integration branch fails in `stage`
+- **THEN** the item goes back to `refactor`, and its fix is a new branch from
+  the integration branch with the same key
+
+### Requirement: The change is archived in the pull request that ships it
+The change SHALL be archived on the feature branch after QA passes and before
+that pull request merges.
+
+#### Scenario: Merge with an open change
 - **WHEN** the branch's change is not archived and the caller asks whether it
-  is ready for a pull request
+  is ready to merge
 - **THEN** the answer is no, naming the change
+
+### Requirement: Released means production, a version and its artifact
+Work SHALL count as `released` only when it is merged to the last release
+branch and a semver tag contains it. When the org says the repo publishes a
+package or a binary, the engine SHALL also name that artifact as something to
+confirm.
+
+#### Scenario: Merged to production without a tag
+- **WHEN** work is on the last release branch and no semver tag contains it
+- **THEN** its stage is `ready` and the line says the tag is missing
+
+#### Scenario: Repo that ships a binary
+- **WHEN** a tag contains the work in a repo declared with `binary`
+- **THEN** the line says `released` and asks to confirm the binary of that version
 
 ### Requirement: Sessions know their org's flow
 A session in a repo whose org declares `workflow` SHALL receive a rule block

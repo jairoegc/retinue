@@ -1,51 +1,51 @@
 ## REMOVED Requirements
 
 ### Requirement: A brief runs every weekday at 04:00 in the instance's timezone
-**Reason**: The morning brief is removed, once the operator confirms it is not used.
+**Reason**: The operator does not use the morning brief (confirmed 2026-12-23).
 **Migration**: None.
 
 ### Requirement: The brief reaches the phone as a session the operator can answer
-**Reason**: The morning brief is removed, once the operator confirms it is not used.
+**Reason**: The operator does not use the morning brief (confirmed 2026-12-23).
 **Migration**: None.
 
 ### Requirement: At most one brief per day
-**Reason**: The morning brief is removed, once the operator confirms it is not used.
+**Reason**: The operator does not use the morning brief (confirmed 2026-12-23).
 **Migration**: None.
 
 ### Requirement: Sources are read from a bookmark
-**Reason**: The morning brief is removed, once the operator confirms it is not used.
+**Reason**: The operator does not use the morning brief (confirmed 2026-12-23).
 **Migration**: None.
 
 ### Requirement: A failed read is reported, never shown as a quiet day
-**Reason**: The morning brief is removed, once the operator confirms it is not used.
+**Reason**: The operator does not use the morning brief (confirmed 2026-12-23).
 **Migration**: None.
 
 ### Requirement: Only items to act on today, overdue first, each with its source
-**Reason**: The morning brief is removed, once the operator confirms it is not used.
+**Reason**: The operator does not use the morning brief (confirmed 2026-12-23).
 **Migration**: None.
 
 ### Requirement: Items are re-checked before the brief is written
-**Reason**: The morning brief is removed, once the operator confirms it is not used.
+**Reason**: The operator does not use the morning brief (confirmed 2026-12-23).
 **Migration**: None.
 
 ### Requirement: Records move only after the brief is composed
-**Reason**: The morning brief is removed, once the operator confirms it is not used.
+**Reason**: The operator does not use the morning brief (confirmed 2026-12-23).
 **Migration**: None.
 
 ### Requirement: Quiet days and missed runs are visible
-**Reason**: The morning brief is removed, once the operator confirms it is not used.
+**Reason**: The operator does not use the morning brief (confirmed 2026-12-23).
 **Migration**: None.
 
 ### Requirement: The Copilot budget line is deterministic
-**Reason**: The morning brief is removed, once the operator confirms it is not used.
+**Reason**: The operator does not use the morning brief (confirmed 2026-12-23).
 **Migration**: None.
 
 ### Requirement: Preferences belong to the operator and are re-read every run
-**Reason**: The morning brief is removed, once the operator confirms it is not used.
+**Reason**: The operator does not use the morning brief (confirmed 2026-12-23).
 **Migration**: None.
 
 ### Requirement: The brief is read-only
-**Reason**: The morning brief is removed, once the operator confirms it is not used.
+**Reason**: The operator does not use the morning brief (confirmed 2026-12-23).
 **Migration**: None.
 
 ### Requirement: The orchestrator schedules a check only when the operator asks
@@ -65,7 +65,7 @@
 **Migration**: `scheduled-routines` lists and removes routines.
 
 ### Requirement: Stale overdue items collapse into one line
-**Reason**: The morning brief is removed, once the operator confirms it is not used.
+**Reason**: The operator does not use the morning brief (confirmed 2026-12-23).
 **Migration**: None.
 
 ### Requirement: A check runs as a headless OpenCode run of the orchestrator

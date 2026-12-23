@@ -17,12 +17,15 @@ record already holds `base_branch` and `tracker` (kind, workspace, teams).
              "freeze": "FREEZE", "qa": "QA", "refactor": "REFACTOR",
              "ready": "READY TO RELEASE", "released": "Done"},
   "release_branches": ["stage", "prod"],
+  "artifacts": {"<repo>": "package"},
   "docs": {"kind": "confluence", "location": "<space key>"},
   "guide": "<path of the org's own guide, optional>"
 }
 ```
 
-The integration branch stays in `base_branch`; it is not repeated here.
+The integration branch stays in `base_branch`; it is not repeated here. A
+repo without one of the release branches skips it. `artifacts` names the repos
+whose release must also carry a `package` or a `binary`.
 `docs.kind` is `confluence` or `repo`, and `repo` takes a folder (default
 `docs/`). An org without `workflow` works as today.
 
@@ -39,7 +42,9 @@ already does.
 
 `workflow.py status` derives a stage from git and OpenSpec alone: branch
 present, tasks done, change archived on the branch, merged to the
-integration branch, merged to the last release branch. When the caller
+integration branch, merged to each release branch, inside a semver tag.
+Whether a PR is open, and whether an artifact was published, is not in git:
+the caller passes it, or the line says "not checked". When the caller
 passes the tracker's status with `--status`, it also reports a mismatch.
 Work without a key is listed as such, not refused.
 
@@ -56,10 +61,22 @@ to it for detail instead of repeating it.
 
 ### D6. Archive inside the PR
 
-The change is archived on the feature branch, after QA passes and before the
-PR opens. The main specs therefore change in the same PR as the code. Two
+The change is archived on the feature branch as the last commit of the PR,
+after its QA passes and before the merge. The main specs therefore change in the same PR as the code. Two
 open branches that touch the same spec will conflict; that is resolved like
 any merge conflict.
+
+### D7. A failure in `stage`
+
+The branch is already merged and its change archived. The item goes back to
+refactor, and the fix is a new branch from the integration branch with the
+same key and another slug. It gets a new change only when behaviour changes.
+
+### D8. Done waits for the tag
+
+A tracker rule can move an item when a PR merges to production, but the tag
+and the artifact come after. So that rule stays at "no action", and the agent
+proposes `released` once the tag contains the work.
 
 ## Risks
 
@@ -67,5 +84,5 @@ any merge conflict.
   that automation by hand (task 4.1) before the flow is used there.
 - [Old branches and changes have no key] → they show as "no item"; nothing
   is renamed automatically.
-- [The guide and the rule block disagree] → the guide is corrected before
-  the work org gets its `workflow` settings (task 4.3).
+- [The guide and the rule block disagree] → the work org gets its
+  `workflow` settings only after the guide is corrected, which is postponed.

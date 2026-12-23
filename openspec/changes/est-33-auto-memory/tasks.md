@@ -9,4 +9,4 @@ Detail is added once EST-6 is done.
 - [ ] 5. Doctor area `memory`
 - [ ] 6. Process past sessions of `agents` and `jairoegc`; the operator reads a sample
 - [ ] 7. A month of use; import `LEARNED.md`; remove `learn`, its branches and its check
-- [ ] 8. The operator settles the work org's store
+- [ ] 8. Turn it on for the work org, then the other orgs
