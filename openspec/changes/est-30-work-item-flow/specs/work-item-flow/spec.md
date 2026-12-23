@@ -89,19 +89,37 @@ that pull request merges.
   is ready to merge
 - **THEN** the answer is no, naming the change
 
-### Requirement: Released means production, a version and its artifact
+### Requirement: A release groups items and is versioned before production
+A release SHALL carry one or more items from the integration branch through
+`stage`, when the repo has it, to the last release branch. Its semver tag, and
+its package or binary when the org declares one for the repo, SHALL exist
+before the pull request to the last release branch merges. The engine SHALL
+list the items of a release from the commits since the last final tag, and
+SHALL name commits that carry no key.
+
+#### Scenario: Three features in one release
+- **WHEN** three items were merged to the integration branch since `v1.3.0`
+- **THEN** the release lists the three keys, ready for the pull request's text
+
+#### Scenario: Candidate fails
+- **WHEN** `v1.4.0-rc.1` fails the integration QA
+- **THEN** the fix goes through the integration branch, the next candidate is
+  `v1.4.0-rc.2`, and `v1.4.0` does not exist yet
+
+#### Scenario: Production without a tag
+- **WHEN** the caller asks whether a release with no final tag is ready for
+  production
+- **THEN** the answer is no and says the tag is missing
+
+### Requirement: Released means in production with its version
 Work SHALL count as `released` only when it is merged to the last release
-branch and a semver tag contains it. When the org says the repo publishes a
-package or a binary, the engine SHALL also name that artifact as something to
+branch and a final semver tag contains it. A candidate tag SHALL NOT count.
+When the repo declares an artifact, the engine SHALL name it as something to
 confirm.
 
-#### Scenario: Merged to production without a tag
-- **WHEN** work is on the last release branch and no semver tag contains it
-- **THEN** its stage is `ready` and the line says the tag is missing
-
-#### Scenario: Repo that ships a binary
-- **WHEN** a tag contains the work in a repo declared with `binary`
-- **THEN** the line says `released` and asks to confirm the binary of that version
+#### Scenario: Tagged and not in production
+- **WHEN** a final tag contains the work and the last release branch does not
+- **THEN** its stage is `ready`
 
 ### Requirement: Sessions know their org's flow
 A session in a repo whose org declares `workflow` SHALL receive a rule block

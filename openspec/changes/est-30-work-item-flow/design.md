@@ -72,11 +72,27 @@ The branch is already merged and its change archived. The item goes back to
 refactor, and the fix is a new branch from the integration branch with the
 same key and another slug. It gets a new change only when behaviour changes.
 
-### D8. Done waits for the tag
+### D8. Tag and artifact come before production
 
-A tracker rule can move an item when a PR merges to production, but the tag
-and the artifact come after. So that rule stays at "no action", and the agent
-proposes `released` once the tag contains the work.
+The final tag goes on the commit of `stage` that passed the integration QA, and
+the package or binary is built from it. The PR to production only promotes it,
+so the tracker rule "merged to production: done" is right without waiting for
+anything else. That PR must be a merge commit: a squash would leave the tag
+outside production's history.
+
+The artifact stays unpublished (a draft or pre-release) until that merge, so
+nobody installs a version that is not in production.
+
+Candidates (`-rc.N`) are optional; a repo without artifacts can go straight to
+the final tag.
+
+### D9. A release lists its items
+
+`workflow.py release` reads the keys from the commits since the last final
+tag and prints them with the text for the PR to production
+(`Fixes EST-30, EST-34`). Linear moves only the items a PR names. The version
+number is the caller's choice; the tool only checks that it is semver and
+higher than the last one.
 
 ## Risks
 

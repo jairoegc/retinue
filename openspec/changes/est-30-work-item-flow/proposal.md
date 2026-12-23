@@ -29,9 +29,14 @@ that org's guides.
   | freeze | branch kept | change kept | reason in a comment |
   | QA | PR to the integration branch open; its review is the QA | tasks done; archived in the PR once QA passes | page draft linked in the PR |
   | refactor (QA failed) | same branch, same PR | tasks added | none |
-  | ready to release | merged to the integration branch, then PR to `stage` where a larger integration QA may run | none | none |
-  | released | merged to production, with a semver tag and, where it applies, its package or binary | none | page published after human review |
+  | ready to release | merged to the integration branch, waiting for a release | none | none |
+  | released | its release is merged to production | none | page published after human review |
 
+- **A release groups one or more items.** One PR takes them from the
+  integration branch to `stage`, with the new version. The larger integration
+  QA runs there on a candidate (`v1.4.0-rc.1`). When it passes, the final tag
+  `v1.4.0` and its package or binary are made, before the PR to production.
+  Merging that PR is what makes every item in it done.
 - **QA is a loop.** A failed review sends the item to refactor and back to QA
   on the same PR, as many times as needed.
 - **Each org declares its own values** in the instance: tracker statuses,

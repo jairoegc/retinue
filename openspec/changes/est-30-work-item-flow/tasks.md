@@ -11,7 +11,8 @@
 - [ ] 2.1 Stage from git and OpenSpec, for one repo; tested on a scratch repo at each stage
 - [ ] 2.2 `workflow.py status [--item KEY --status NAME]`: one line per item, mismatches, "no item"
 - [ ] 2.3 `workflow.py ready`: yes or no for merging the pull request, with the reason
-- [ ] 2.4 Release facts: branches reached, semver tag, artifact to confirm
+- [ ] 2.4 Release facts: branches reached, final or candidate tag, artifact to confirm
+- [ ] 2.5 `workflow.py release <version>`: items since the last final tag, commits with no key, text for the PR, ready for production or not
 
 ## 3. Use
 
