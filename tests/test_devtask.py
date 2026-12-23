@@ -555,3 +555,24 @@ def test_a_task_from_before_the_cutover_reopens_as_a_new_server_session(server, 
     assert "old-claude-1" in opened["text"]
     saved = json.loads(state.read_text())["vision-app:feat-x"]
     assert saved["session_id"] == "ses_task1" and saved["harness"] == "opencode"
+
+
+def test_a_task_item_must_be_a_team_key_and_part_of_the_branch():
+    data = {"orgs": {"o": {"tracker": {"teams": ["EX"]}}}}
+
+    devtask.check_item("EX-1", "feat-EX-1-retry", data, "o")
+
+    with pytest.raises(devtask.DevTaskError, match="ZZ"):
+        devtask.check_item("ZZ-1", "feat-ZZ-1-retry", data, "o")
+    with pytest.raises(devtask.DevTaskError, match="must be"):
+        devtask.check_item("EX-1", "retry", data, "o")
+
+
+def test_the_item_is_recorded_and_listed(tmp_path, state):
+    open_task(state, tmp_path / "wt")
+    task_id = next(iter(devtask.load_tasks()))
+
+    devtask.record_item(task_id, "EX-1")
+
+    assert devtask.load_tasks()[task_id]["item"] == "EX-1"
+    assert "EX-1" in "\n".join(devtask.describe(devtask.load_tasks(), {}))

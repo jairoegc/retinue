@@ -19,6 +19,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 
+import workflow
 from agents_md import InstructionsError, compile_instructions, is_generated_mirror
 from provider_policy import (
     PROVIDER_HELP,
@@ -211,6 +212,9 @@ def _assemble(loaded, org: str | None, cwd: Path, roster_id: str) -> str:
             found = _rules_file(folder)
             if found is not None:
                 sections.append(_section(f"## Rules from {_display(found)}", found))
+        flow = workflow.rule_block(loaded.data["orgs"].get(org) or {})
+        if flow:
+            sections.append(flow)
     return "\n".join(sections)
 
 

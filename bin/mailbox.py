@@ -1090,7 +1090,9 @@ class Store:
         rightful = TASK_REQUESTER if action == "cancel" else TASK_OWNER
         if agent != row[rightful]:
             verb = "complete" if action == "done" else action
-            raise MailboxError(f"only the {rightful} {row[rightful]} may {verb} {label}.")
+            raise MailboxError(
+                f"only the {rightful} {row[rightful]} may {verb} {label}."
+            )
         if state in TERMINAL_TASK_STATES:
             # A late worker learns the task closed, instead of reporting into
             # nothing; repeating the closing action is a replay, not an error.
@@ -1156,7 +1158,9 @@ class Store:
         A session opened for mail, or a spawn with a reply thread, serves the
         one task of that thread.
         """
-        thread = mail_thread if mail_thread is not None else self.spawn_thread_of(session)
+        thread = (
+            mail_thread if mail_thread is not None else self.spawn_thread_of(session)
+        )
         if thread is None:
             return None
         # The one open task first (spec); else the one task in any state: the
@@ -1446,7 +1450,9 @@ class Store:
         planned: set = set()
         for row in rows:
             agent = row["recipient"]
-            if agent in planned or not self._needs_open(row, self._live_sessions(agent)):
+            if agent in planned or not self._needs_open(
+                row, self._live_sessions(agent)
+            ):
                 continue
             if self._open_in_flight(agent, now):
                 continue
@@ -1989,7 +1995,7 @@ def reply_rule(kind: str) -> str:
             f"{tool} only for new information or a new question, never to acknowledge."
         )
     return (
-        f"If it needs an answer, answer with {tool}, kind \"answer\". Never send "
+        f'If it needs an answer, answer with {tool}, kind "answer". Never send '
         "an acknowledgment alone, and never post an acknowledgment as a question "
         "or blocker."
     )

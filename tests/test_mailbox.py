@@ -602,7 +602,9 @@ def test_only_held_sessions_open_nothing(world):
     post(store, dirs, "admin@personal", docs, text="q")
     out = store.pending({})
     assert out["wakes"] == [] and out["opens"] == []
-    assert "1 unread" in next(e for e in out["entries"] if e["session"] == "held")["value"]
+    assert (
+        "1 unread" in next(e for e in out["entries"] if e["session"] == "held")["value"]
+    )
 
 
 def test_a_held_session_taking_part_keeps_the_mail_to_itself(world):
@@ -618,6 +620,7 @@ def test_a_held_session_taking_part_keeps_the_mail_to_itself(world):
     assert out["wakes"] == []
     assert [o for o in out["opens"] if o["agent"] == docs] == []
 
+
 def test_headless_answers_wake_and_older_mail_never_wakes(world):
     store, dirs, clock = world
     post(store, dirs, "admin@personal", "docs@personal", text="before accept")
@@ -625,7 +628,9 @@ def test_headless_answers_wake_and_older_mail_never_wakes(world):
     store.set_mode("acc", str(dirs["docs@personal"]), "accept")
     clock.tick()
     # Asked from the live session: the answer wakes the session that asked.
-    asked = post(store, dirs, "docs@personal", "admin@personal", text="q", session="acc")
+    asked = post(
+        store, dirs, "docs@personal", "admin@personal", text="q", session="acc"
+    )
     clock.tick()
     store.set_mode("adm", str(dirs["admin@personal"]), "accept")
     mail_session(store, "adm")
@@ -866,7 +871,9 @@ def test_task_ownership_guards(world):
 def test_a_wrong_actor_refusal_names_the_rightful_agent(world):
     store, dirs, _ = world
     task_id = _task_request(store, dirs, "admin@personal", "docs@personal", "x")["task"]
-    with pytest.raises(MailboxError, match=rf"only the owner docs@personal may accept task-{task_id}\."):
+    with pytest.raises(
+        MailboxError, match=rf"only the owner docs@personal may accept task-{task_id}\."
+    ):
         _actor(store, dirs, "admin@personal", task_id)("accept")  # fmt: skip
 
 
@@ -892,7 +899,9 @@ def test_a_transition_reads_its_state_inside_the_write_lock(world, tmp_path, hom
     owner = _actor(store, dirs, "docs@personal", task_id)
     owner("accept")
     owner("progress")
-    other = Store(tmp_path / "state" / "mailbox.sqlite3", Actors(homes[1], ORCH), Clock())
+    other = Store(
+        tmp_path / "state" / "mailbox.sqlite3", Actors(homes[1], ORCH), Clock()
+    )
     try:
         _actor(other, dirs, "admin@personal", task_id)("cancel")
     finally:
@@ -912,9 +921,15 @@ def test_every_view_of_a_task_request_names_its_task(world):
     assert second["task"] != first["task"]
     _actor(store, dirs, "admin@personal", first["task"])("cancel")
     inbox = store.inbox(req(dirs, "docs@personal"))["messages"]
-    assert [m["task"] for m in inbox] == [f"task-{first['task']}", f"task-{second['task']}"]
+    assert [m["task"] for m in inbox] == [
+        f"task-{first['task']}",
+        f"task-{second['task']}",
+    ]
     log = store.show(first["thread"])["log"]
-    assert [m.get("task") for m in log] == [f"task-{first['task']}", f"task-{second['task']}"]
+    assert [m.get("task") for m in log] == [
+        f"task-{first['task']}",
+        f"task-{second['task']}",
+    ]
     store.set_mode("acc-1", str(dirs["docs@personal"]), "accept")
     mail_session(store, "acc-1")
     clock.tick()
@@ -1765,7 +1780,9 @@ def test_api_knows_the_new_ops(world):
 
 
 def _state(store, task_id):
-    return store.db.execute("SELECT state FROM tasks WHERE id=?", (task_id,)).fetchone()[0]
+    return store.db.execute(
+        "SELECT state FROM tasks WHERE id=?", (task_id,)
+    ).fetchone()[0]
 
 
 def test_a_report_wakes_nobody_and_is_never_outstanding(world):
@@ -1836,9 +1853,23 @@ def test_operator_close_needs_a_reason_and_keeps_messages(world):
 def test_owner_post_starts_the_task_and_requester_followup_does_not(world):
     store, dirs, _ = world
     sent = _task_request(store, dirs, "admin@personal", "docs@personal", "x")
-    post(store, dirs, "admin@personal", "docs@personal", text="ping", thread=sent["thread"])
+    post(
+        store,
+        dirs,
+        "admin@personal",
+        "docs@personal",
+        text="ping",
+        thread=sent["thread"],
+    )
     assert _state(store, sent["task"]) == "requested"
-    post(store, dirs, "docs@personal", "admin@personal", text="on it", thread=sent["thread"])
+    post(
+        store,
+        dirs,
+        "docs@personal",
+        "admin@personal",
+        text="on it",
+        thread=sent["thread"],
+    )
     assert _state(store, sent["task"]) == "in_progress"
 
 
@@ -1846,7 +1877,14 @@ def test_idle_task_expires_and_a_message_resets_the_clock(tmp_path, homes):
     store, dirs, clock = make_store(tmp_path, homes, {"defaults": {"hours": 2000}})
     a = _task_request(store, dirs, "admin@personal", "docs@personal", "a")
     clock.tick(10 * 86400)
-    post(store, dirs, "admin@personal", "docs@personal", text="still?", thread=a["thread"])
+    post(
+        store,
+        dirs,
+        "admin@personal",
+        "docs@personal",
+        text="still?",
+        thread=a["thread"],
+    )
     clock.tick(10 * 86400)
     assert store.sweep(dry_run=True)["tasks"] == []
     clock.tick(5 * 86400)

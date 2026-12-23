@@ -2,8 +2,27 @@
   "operator": {"name": "Operator", "timezone": "UTC"},
   "operator_context_providers": ["subscription"],
   "orgs": {
-    "personal": {"ip": "private", "persona_titles": true},
-    "acme": {}
+    "personal": {
+      "ip": "private",
+      "persona_titles": true,
+      "base_branch": "dev",
+      "tracker": {"kind": "linear", "workspace": "example", "teams": ["EX"]},
+      "workflow": {
+        "stages": {"in_progress": "In Progress", "qa": "QA", "ready": "Ready to Release", "released": "Done"},
+        "release_branches": ["stage", "prod"],
+        "docs": {"kind": "repo"}
+      }
+    },
+    "acme": {
+      "base_branch": "dev",
+      "tracker": {"kind": "jira", "workspace": "acme", "teams": []},
+      "workflow": {
+        "stages": {"in_progress": "In Progress", "freeze": "FREEZE", "qa": "QA", "refactor": "REFACTOR", "ready": "READY TO RELEASE", "released": "Done"},
+        "release_branches": ["stage", "prod"],
+        "artifacts": {"app": "package"},
+        "docs": {"kind": "confluence", "location": "ACME"}
+      }
+    }
   },
   "repo_root": "~/repo",
   "opencode": {

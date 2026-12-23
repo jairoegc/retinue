@@ -51,6 +51,7 @@ from doctor_checks.core import (
     worst_status,
 )
 from doctor_checks.env import check_env
+from doctor_checks.flow import check_flow
 from doctor_checks.front_end import check_front_end
 from doctor_checks.gate import (
     check_gate,
@@ -192,6 +193,7 @@ CHECKS = {
     "tracker": check_tracker,
     "knowledge": check_knowledge,
     "specs": check_specs,
+    "flow": check_flow,
 }
 
 

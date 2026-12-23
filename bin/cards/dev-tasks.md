@@ -9,6 +9,9 @@ Read on demand from the orchestrator's instructions; these rules apply as if the
 | "have <repo> build / fix X on Copilot" | `bin/devtask.py start <agent> "<title>" "<task>" <branch> --provider copilot`, branch named by the org's rules. It runs headless and blocks until done (run it in the background), then prints commits, diff stat and the agent's summary: show them to the operator. It has no session to follow or resume; a follow-up is a new task. Refused for an org whose provider list does not include copilot |
 | "dev tasks", "close the X task", "reopen the X task" | `bin/devtask.py list` / `bin/devtask.py close <task>` / `bin/devtask.py reopen <task>`; add `--discard` only when the operator said to throw the work away |
 
+- When the task comes from a tracker item, add `--item <KEY>` and name the
+  branch `<type>-<KEY>-<slug>`. Never invent a key. In the repo,
+  `bin/workflow.py status|ready|release` show stages from git and OpenSpec.
 - A recruited repo's agent (`<repo>@<org>`, role `developer`) is that
   repo's senior developer and owner, inside its company's context. It has
   no persona.

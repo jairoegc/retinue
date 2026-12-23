@@ -47,6 +47,7 @@ import doctor
 import notify
 import onboarding
 import state_paths
+import workflow
 from runtime import (
     DELEGATED_ENV,
     GATE_SETTINGS,
@@ -124,6 +125,24 @@ def fresh_base(repo: Path, base: str) -> str:
     found = git(repo, "rev-parse", "--verify", "--quiet", f"refs/remotes/{remote}",
                 check=False)  # fmt: skip
     return remote if found.returncode == 0 else base
+
+
+def check_item(item: str, branch: str, instance_data: dict, org: str) -> None:
+    """A task's item key must be one of the org's and part of its branch."""
+    record = instance_data.get("orgs", {}).get(org) or {}
+    teams = (record.get("tracker") or {}).get("teams") or None
+    try:
+        workflow.check_key(item, teams)
+    except workflow.WorkflowError as exc:
+        raise DevTaskError(str(exc)) from exc
+    if f"-{item}-" not in branch:
+        raise DevTaskError(f"branch {branch!r} must be <type>-{item}-<slug>")
+
+
+def record_item(task_id: str, item: str) -> None:
+    tasks = load_tasks()
+    tasks[task_id]["item"] = item
+    save_tasks(tasks)
 
 
 def check_branch_free(repo: Path, branch: str) -> None:
@@ -563,7 +582,8 @@ def describe(tasks: dict, live: dict) -> list:
             unmerged_commits(Path(entry["repo"]), entry["branch"], entry["base"])
         )
         lines.append(
-            f"{task_id}  {status:6}  {ahead} ahead of {entry['base']}  {entry['title']}"
+            f"{task_id}  {status:6}  {ahead} ahead of {entry['base']}  "
+            f"{entry.get('item', 'no item')}  {entry['title']}"
         )
     return lines
 
@@ -610,6 +630,7 @@ def main(argv: list) -> int:
     start_p = sub.add_parser("start")
     for name in ("agent", "title", "task", "branch"):
         start_p.add_argument(name)
+    start_p.add_argument("--item", help="work item key, part of the branch name")
     start_p.add_argument("--provider", choices=("copilot",))
     start_p.add_argument("--tier")
     sub.add_parser("reopen").add_argument("task")
@@ -621,6 +642,8 @@ def main(argv: list) -> int:
     try:
         if args.action == "start":
             agent = INSTANCE.agent(args.agent)
+            if args.item:
+                check_item(args.item, args.branch, INSTANCE.data, agent["org"])
             if args.provider == "copilot":
                 if args.tier:
                     raise DevTaskError(
@@ -639,6 +662,8 @@ def main(argv: list) -> int:
                     INSTANCE.data, tier=args.tier,
                 )  # fmt: skip
                 sys.stdout.write(f"{task_id}\n")
+            if args.item:
+                record_item(task_id, args.item)
             if (
                 doctor.post_check(["devtasks", "gate"], agent=args.agent)
                 == doctor.RED_EXIT

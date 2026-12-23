@@ -35,6 +35,7 @@ import agent_manifest
 import product
 import release
 import state_paths
+import workflow
 
 import roles
 
@@ -567,6 +568,12 @@ def _validate_scoped_clis(data: dict) -> None:
                 )
 
 
+def _validate_org_workflow(org: str, record: dict | None) -> None:
+    problems = workflow.validate_workflow((record or {}).get("workflow"))
+    if problems:
+        raise InstanceError(f"orgs.{org}.{problems[0]}")
+
+
 class Instance:
     """One loaded instance. Read-only: the engine never writes these files."""
 
@@ -605,6 +612,7 @@ class Instance:
         _validate_scoped_clis(data)
         for org in data["orgs"]:
             self.declared_tracker(org)
+            _validate_org_workflow(org, data["orgs"][org])
         self.local_mcp()
         brief_path = home / "brief.json"
         self.brief = _read_json(brief_path) if brief_path.exists() else {}

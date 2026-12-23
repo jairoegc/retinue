@@ -2,23 +2,23 @@
 
 ## 1. Settings and names (tests first)
 
-- [ ] 1.1 `bin/instance.py`: load and check `orgs.<org>.workflow`; `instance.example` shows one Jira and one Linear org
+- [x] 1.1 `bin/instance.py`: load and check `orgs.<org>.workflow`; `instance.example` shows one Jira and one Linear org
 - [x] 1.2 `bin/workflow.py`: build and check the branch, change and commit names from key, slug and type (pure functions, tests in tests/test_workflow.py)
-- [ ] 1.3 `workflow.py start`: branch and change together, all or nothing; spikes without a change
+- [x] 1.3 `workflow.py start`: branch and change together, all or nothing; spikes without a change
 
 ## 2. Status
 
-- [ ] 2.1 Stage from git and OpenSpec, for one repo; tested on a scratch repo at each stage
-- [ ] 2.2 `workflow.py status [--item KEY --status NAME]`: one line per item, mismatches, "no item"
-- [ ] 2.3 `workflow.py ready`: yes or no for merging the pull request, with the reason
+- [x] 2.1 Stage from git and OpenSpec, for one repo; tested on a scratch repo at each stage
+- [x] 2.2 `workflow.py status [--item KEY --status NAME]`: one line per item, mismatches, "no item"
+- [x] 2.3 `workflow.py ready`: yes or no for merging the pull request, with the reason
 - [x] 2.4 Release facts: branches reached, final or candidate tag, artifact to confirm
-- [ ] 2.5 `workflow.py release <version>`: items since the last final tag, commits with no key, text for the PR, ready for production or not
+- [x] 2.5 `workflow.py release <version>`: items since the last final tag, commits with no key, text for the PR, ready for production or not
 
 ## 3. Use
 
-- [ ] 3.1 `devtask.py start --item`; the key in the task record and in `list`
-- [ ] 3.2 Session rule block from the org's settings, at most 1 KiB
-- [ ] 3.3 Doctor: broken `workflow` settings, and open changes with no item, as a note
+- [x] 3.1 `devtask.py start --item`; the key in the task record and in `list`
+- [x] 3.2 Session rule block from the org's settings, at most 1 KiB
+- [x] 3.3 Doctor: broken `workflow` settings, and open changes with no item, as a note
 
 ## 4. Rollout
 
