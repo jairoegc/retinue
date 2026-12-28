@@ -459,6 +459,40 @@ runtime gets past it. Ordinary environment variables are visible to a shell
 tool (checked), so provider keys go through `opencode auth login`, never
 through an environment variable.
 
+### Session box (one server, several organizations)
+
+Off by default. With an organization listed, every shell command and file tool
+of a session in that organization's folders sees its own organization and no
+other.
+
+Turn it on one organization at a time:
+
+1. Make a fine-grained GitHub token for the owner of the organization's repos,
+   with only **Contents: read** and **Pull requests: read**. Boxed sessions read
+   with it. An approved command, such as a push, uses your own login.
+2. Store and check it in your own terminal, so it never enters a session:
+
+   ```bash
+   python3 bin/box_token.py set <org>
+   python3 bin/box_token.py check <org>
+   ```
+
+3. List the organization in `services.gate.session_sandbox` in `instance.json`,
+   then restart the server.
+4. Run `python3 bin/doctor.py --area session-box`: it tries one boxed command
+   that must work and one that must not.
+
+To turn it off, empty the list and restart.
+
+A boxed session cannot see other organizations' folders, read `.env` or key
+files, use your SSH, git or `gh` login without an approved card, or reach
+Docker, systemd, Windows programs or Windows drives (`/run` and `/mnt` are
+empty). Claude Code transcripts and Engram's files are hidden too.
+
+It does not close the network, and a repo's local MCP server runs outside it
+(`bin/doctor.py --area repo-config` names them). A folder in no organization,
+and the orchestrator's folder, are not boxed.
+
 ## Instance layout
 
 | Path | Holds |

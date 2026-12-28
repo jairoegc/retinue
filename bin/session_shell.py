@@ -28,6 +28,7 @@ import sys
 import time
 from pathlib import Path
 
+import box_token
 import gate_policy
 import grants
 import instance
@@ -163,8 +164,11 @@ def plan(
             gate_policy.OPENCODE_ACCOUNTS_DIR,
             product.data_dir(),
             state_paths.state_root(loaded.home),
+            box_token.token_dir(),
             *private_dirs,
         ],
+        # Its own org's read-only token; an approved command has the real login.
+        revealed=[] if approved else [box_token.token_path(org)],
         git_dir=git_common_dir(folder),
         grants=granted,
         shared=[p for p in shared if p.is_file()],
@@ -179,8 +183,10 @@ def plan(
     )
 
 
-def command(argv: list[str], session_id: str, cwd: Path) -> list[str]:
-    """The argv to exec for this shell call.
+def command(
+    argv: list[str], session_id: str, cwd: Path, env: dict | None = None
+) -> list[str]:
+    """The argv to exec for this shell call; `env` gains what the box needs.
 
     Raises:
         Refused: it must not run.
@@ -199,6 +205,10 @@ def command(argv: list[str], session_id: str, cwd: Path) -> list[str]:
         reason = sandbox.available()
         if reason:
             raise Refused(reason)
+        if env is not None and not approved:
+            token = box_token.token_path(loaded.org_of(folder))
+            if box_token.read_token(token):
+                env.update(box_token.git_env(token))
         return [*sandbox.session_argv(box), *plain]
     except (instance.InstanceError, grants.GrantError, ValueError, OSError) as exc:
         raise Refused(str(exc)) from exc
@@ -217,14 +227,16 @@ def boxed_env(env: dict) -> dict:
 
 
 def main(argv: list[str]) -> int:
+    extra: dict = {}
     try:
-        run = command(argv, os.environ.get("OPENCODE_SESSION_ID", ""), Path.cwd())
+        session = os.environ.get("OPENCODE_SESSION_ID", "")
+        run = command(argv, session, Path.cwd(), extra)
     except Refused as exc:
         print(f"session box: refused, {exc}", file=sys.stderr)
         return REFUSED_EXIT
     env = os.environ
     if run[0] != SHELL:
-        env = boxed_env(dict(os.environ))
+        env = boxed_env(dict(os.environ)) | extra
     os.execvpe(run[0], run, env)
 
 

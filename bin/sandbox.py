@@ -199,6 +199,7 @@ class SessionBox:
     cwd: Path
     tmp: Path | None = None
     frozen: tuple[Path, ...] = ()
+    revealed: tuple[Path, ...] = ()
 
 
 # A repo's OpenCode config can run a local MCP server: commands only read it.
@@ -246,6 +247,7 @@ def session_box(
     cwd: Path | None = None,
     approved: bool = False,
     tmp: Path | None = None,
+    revealed: Iterable[Path] = (),
 ) -> SessionBox:
     """Plan the box of one command.
 
@@ -263,6 +265,7 @@ def session_box(
         cwd: the folder the command asked for.
         approved: the operator released this exact command; it gets logins.
         tmp: the session's own folder, mounted as /tmp.
+        revealed: files inside a hidden folder that this box does see.
 
     Raises:
         ValueError: the folder is not the org's, the git folder is not
@@ -297,6 +300,7 @@ def session_box(
         hidden_files=(*files, *_unique(secrets)),
         cwd=here,
         tmp=tmp,
+        revealed=tuple(revealed),
         frozen=tuple(
             f / name for f in writable for name in REPO_CONFIG if (f / name).exists()
         ),
@@ -327,6 +331,9 @@ def session_argv(box: SessionBox) -> list[str]:
         # and give its name away.
         if file.is_file() and not any(_inside(file, d) for d in box.hidden_dirs):
             argv += ["--ro-bind", "/dev/null", str(file)]
+    for file in box.revealed:
+        if file.is_file():
+            argv += ["--ro-bind", str(file), str(file)]
     if box.tmp:
         # Also at its own path, so a file a tool wrote is there for a command.
         argv += ["--bind", str(box.tmp), str(box.tmp)]

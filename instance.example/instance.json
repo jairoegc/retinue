@@ -45,7 +45,8 @@
       "settings": "~/repo/agents/warden/.claude/settings.json",
       "delegated_env": "RETINUE_DELEGATED",
       "approval_cards": false,
-      "headless_sandbox": false
+      "headless_sandbox": false,
+      "session_sandbox": []
     },
     "swarm": {
       "agent": "swarm@personal",
