@@ -10,7 +10,7 @@
 
 ## 2. New path (tests first)
 
-- [ ] 2.1 The wrapper: pin, config, environment, box, refusals
+- [x] 2.1 The wrapper: pin, config, environment, box, refusals
 - [ ] 2.2 Plugin: title, thread and busy state in the session record
 - [ ] 2.3 Host delivery: timer and path unit
 - [ ] 2.4 `front_end.py`: open, send and close without the server

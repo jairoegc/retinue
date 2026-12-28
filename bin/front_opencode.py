@@ -33,7 +33,8 @@ from opencode_gate import DEFAULT_PLUGIN_DIR, RETINUE_PLUGIN_DIR
 # database.
 ACCOUNT = "front"
 CONTENT = "OPENCODE_CONFIG_CONTENT"
-FRONT_END_PREFIX = "OPENCODE_SERVER_"
+# 2.x reads the first; the second is what our own unit sets.
+FRONT_END_PREFIXES = ("OPENCODE_PASSWORD", "OPENCODE_SERVER_")
 VERSION_SECONDS = 30
 EXIT_REFUSED = 1
 
@@ -65,7 +66,7 @@ def pinned_binary(loaded) -> str:
 def environment(base: Mapping[str, str], account: Path, config_file: Path) -> dict:
     """The account environment, plus what the front-end set for its server."""
     env = run_env.opencode_env(account, config_file, base)
-    env.update({k: v for k, v in base.items() if k.startswith(FRONT_END_PREFIX)})
+    env.update({k: v for k, v in base.items() if k.startswith(FRONT_END_PREFIXES)})
     theirs = json.loads(base.get(CONTENT) or "{}")
     ours = json.loads(env.get(CONTENT) or "{}")
     env[CONTENT] = json.dumps({**theirs, **ours, "automations": False})

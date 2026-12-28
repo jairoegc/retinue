@@ -11,7 +11,7 @@ import pytest
 import test_session_shell as base
 
 world = base.world
-THEIRS = front.FRONT_END_PREFIX + "PASSWORD"
+THEIRS = front.FRONT_END_PREFIXES[0]
 
 
 def binary(folder: Path, says: str) -> Path:

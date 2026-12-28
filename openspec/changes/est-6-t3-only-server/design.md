@@ -61,3 +61,14 @@ unit and restoring T3's server address.
   153, Safari or iOS 27) and new pairing; session cookies are gone.
 - T3 starts OpenCode with its own config: check that `automations` is off
   there too.
+
+## Spike 1.1 and 1.3: procedure (the operator runs it)
+
+A scratch front-end with its own base folder and port, kept apart from the
+daily one: its built-in OpenCode provider gets the installed
+`bin/front_opencode.py` as binary path and no server URL. A second OpenCode
+provider does not work, and neither does a PATH shim. The scratch one imports
+existing thread history, so delete its base folder afterwards.
+
+1.2 will not read the front-end's data: sessions are not allowed to. The
+first message carries a one-time mark that the plugin records.
