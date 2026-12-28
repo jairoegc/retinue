@@ -52,7 +52,13 @@ def test_git_answers_with_the_token_over_a_stored_login(tokens, tmp_path):
     stored.write_text("https://me:FULL-LOGIN@github.com\n")
     config = tmp_path / "gitconfig"
     config.write_text(f"[credential]\n helper = store --file={stored}\n")
-    env = {**os.environ, "GIT_CONFIG_GLOBAL": str(config)}
+    # A boxed session's own token would otherwise be inherited.
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith("GIT_CONFIG") and k != "GH_TOKEN"
+    }
+    env["GIT_CONFIG_GLOBAL"] = str(config)
 
     assert "FULL-LOGIN" in fill(env)
     out = fill({**env, **box_token.git_env(box_token.token_path("acme"))})

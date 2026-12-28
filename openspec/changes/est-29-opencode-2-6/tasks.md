@@ -17,5 +17,5 @@
 
 ## 3. After
 
-- [ ] 3.1 Gate: allow `opencode.session.rename` (three-part name) without a card
+- [x] 3.1 Gate: allow `opencode.session.rename` (three-part name) without a card
 - [ ] 3.2 Prove that a tool call right after a server start is gated

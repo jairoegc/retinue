@@ -22,7 +22,7 @@
 
 ## 4. Rollout
 
-- [ ] 4.1 Operator: Linear states and merge rules in EST and PRO, then CHI
+- [ ] 4.1 Operator: Linear states and merge rules in EST and PRO, then CHI (EST and PRO done)
 - [ ] 4.2 Operator: `workflow` settings for `jairoegc`; run one real EST item through every stage, with one failed QA
 - [ ] 4.3 Later, on the operator's word: PR to the work org's guide repo (QA in the PR to `dev`, archive inside it)
 - [ ] 4.4 The other orgs; the work org after 4.3 and a check of its live Jira status names
