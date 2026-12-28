@@ -1021,6 +1021,36 @@ def current() -> Instance:
     return load(resolve_pointer(POINTER))
 
 
+def org_record(cwd: Path) -> dict:
+    """The instance.json entry of the org that owns `cwd`, {} when none does.
+
+    Reads instance.json and roster.json and nothing else, so it works inside a
+    session's box, where the roles and other orgs' manifests are hidden.
+
+    Raises:
+        InstanceError: the pointer or either file is missing or unreadable.
+    """
+    home = resolve_pointer(POINTER)
+    try:
+        data = json.loads((home / "instance.json").read_text())
+        agents = json.loads((home / "roster.json").read_text()).get("agents", {})
+    except (OSError, ValueError) as exc:
+        raise InstanceError(f"cannot read the instance: {exc}") from exc
+    cwd = Path(cwd).resolve()
+    org, depth = None, -1
+    for agent in agents.values():
+        if not agent.get("home"):
+            continue
+        folder = Path(agent["home"]).expanduser().resolve()
+        if (cwd == folder or folder in cwd.parents) and len(folder.parts) > depth:
+            org, depth = agent.get("org"), len(folder.parts)
+    if org is None:
+        root = Path(data.get("repo_root") or "~/repo").expanduser().resolve()
+        if root in cwd.parents:
+            org = cwd.relative_to(root).parts[0]
+    return (data.get("orgs") or {}).get(org) or {}
+
+
 def current_or_exit() -> Instance:
     try:
         return current()

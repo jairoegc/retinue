@@ -1,0 +1,169 @@
+#!/usr/bin/python3
+# ----------------------------------------------------------------------------
+#  FILE     session_shell.py
+#  PURPOSE  OpenCode's `shell`: run one session command in its org's box.
+#  PART OF  retinue
+#  CREATED  2026-12-28
+# ----------------------------------------------------------------------------
+#  WHY      One OpenCode serves every org, so the boundary follows the
+#           session (est-11 D1): the record the plugin wrote for
+#           OPENCODE_SESSION_ID says the folder, and the folder says the org.
+#  READ     Orgs not in services.gate.session_sandbox, and the orchestrator's
+#           own folder, run as before. Everything else is boxed or refused.
+#  GOTCHA   Fail closed: with the box on for any org, a session with no
+#           record, or an instance that cannot be read, runs nothing.
+# ----------------------------------------------------------------------------
+"""Run `bash` for a session command, inside bubblewrap when its org asks.
+
+Usage (by OpenCode):
+    session_shell.py -c <command>
+"""
+
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import gate_policy
+import grants
+import instance
+import sandbox
+import state_paths
+
+SHELL = "/bin/bash"
+REFUSED_EXIT = 126
+RECORDS_DIR = "session-boxes"
+SESSION_ID_RE = re.compile(r"^ses_[A-Za-z0-9]+$")
+
+
+class Refused(Exception):
+    """The command must not run; the message says why."""
+
+
+def record_path(loaded, session_id: str) -> Path:
+    return state_paths.state_root(loaded.home) / RECORDS_DIR / f"{session_id}.json"
+
+
+def boxed_orgs(loaded) -> list:
+    orgs = loaded.data["services"]["gate"].get("session_sandbox") or []
+    if not isinstance(orgs, list) or not all(isinstance(o, str) for o in orgs):
+        raise Refused("services.gate.session_sandbox must be a list of orgs")
+    return orgs
+
+
+def session_folder(loaded, session_id: str) -> Path:
+    if not SESSION_ID_RE.match(session_id):
+        raise Refused("this command carries no session id")
+    try:
+        record = json.loads(record_path(loaded, session_id).read_text())
+        return Path(record["folder"]).resolve()
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise Refused(f"unknown session {session_id}: no box record") from exc
+
+
+def git_common_dir(folder: Path) -> Path | None:
+    done = subprocess.run(
+        ["git", "-C", str(folder), "rev-parse", "--git-common-dir"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if done.returncode:
+        return None
+    return (folder / done.stdout.strip()).resolve()
+
+
+def _homes(loaded) -> dict:
+    return {
+        Path(a["home"]).expanduser().resolve(): a.get("org")
+        for a in loaded.roster["agents"].values()
+        if a.get("home")
+    }
+
+
+def plan(loaded, folder: Path, cwd: Path) -> sandbox.SessionBox | None:
+    """The box for a session in `folder`, None when its org is not boxed."""
+    orchestrator = loaded.roster["agents"].get(loaded.orchestrator["id"], {})
+    home_of_orchestrator = orchestrator.get("home")
+    if (
+        home_of_orchestrator
+        and folder == Path(home_of_orchestrator).expanduser().resolve()
+    ):
+        return None
+    org = loaded.org_of(folder)
+    if org not in boxed_orgs(loaded):
+        return None
+    repo_root = loaded.repo_root().resolve()
+    homes = _homes(loaded)
+    own = [p for p in (repo_root / org,) if p.is_dir()]
+    own += [home for home, owner in homes.items() if owner == org and home.is_dir()]
+    foreign = [
+        home
+        for home, owner in homes.items()
+        if owner != org and any(o in home.parents for o in own)
+    ]
+    agent = grants.agent_for_dir(folder, loaded.roster)
+    granted = [
+        Path(r["path"]).expanduser()
+        for r in grants.load_grants(loaded.home)
+        if r["agent"] == agent and r.get("routine") is None
+    ]
+    granted = [p for p in granted if p.exists()]
+    # Engine commands a session runs (workflow.py) read the instance, which
+    # lives in the orchestrator's folder, outside this org.
+    shared = [loaded.home / n for n in ("instance.json", "roster.json")]
+    # The provider reads its login itself; a command never needs to.
+    logins = [d / ".credentials.json" for d in loaded.claude_config_dirs()]
+    return sandbox.session_box(
+        folder=folder,
+        org_folders=own,
+        repo_root=repo_root,
+        home=Path.home(),
+        hidden=[
+            gate_policy.OPENCODE_ACCOUNTS_DIR,
+            state_paths.state_root(loaded.home),
+        ],
+        git_dir=git_common_dir(folder),
+        grants=granted,
+        shared=[p for p in shared if p.is_file()],
+        foreign=foreign,
+        secrets=[*sandbox.secret_files([*own, *granted]), *logins],
+        cwd=cwd,
+    )
+
+
+def command(argv: list[str], session_id: str, cwd: Path) -> list[str]:
+    """The argv to exec for this shell call.
+
+    Raises:
+        Refused: it must not run.
+    """
+    plain = [SHELL, *argv]
+    try:
+        loaded = instance.current()
+        if not boxed_orgs(loaded):
+            return plain
+        box = plan(loaded, session_folder(loaded, session_id), cwd)
+        if box is None:
+            return plain
+        reason = sandbox.available()
+        if reason:
+            raise Refused(reason)
+        return [*sandbox.session_argv(box), *plain]
+    except (instance.InstanceError, grants.GrantError, ValueError, OSError) as exc:
+        raise Refused(str(exc)) from exc
+
+
+def main(argv: list[str]) -> int:
+    try:
+        run = command(argv, os.environ.get("OPENCODE_SESSION_ID", ""), Path.cwd())
+    except Refused as exc:
+        print(f"session box: refused, {exc}", file=sys.stderr)
+        return REFUSED_EXIT
+    os.execvp(run[0], run)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

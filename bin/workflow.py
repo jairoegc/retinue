@@ -283,7 +283,6 @@ def _open_repo(cwd):
     import instance
     import workflow_repo
 
-    loaded = instance.current()
     top = subprocess.run(
         ["git", "-C", str(cwd), "rev-parse", "--show-toplevel"],
         capture_output=True,
@@ -293,7 +292,13 @@ def _open_repo(cwd):
     if top.returncode:
         raise WorkflowError(f"not a git repository: {cwd}")
     path = Path(top.stdout.strip())
-    record = loaded.data["orgs"].get(loaded.org_of(path)) or {}
+    try:
+        record = instance.org_record(path)
+    except instance.InstanceError as exc:
+        raise WorkflowError(str(exc)) from exc
+    problems = validate_workflow(record.get("workflow"))
+    if problems:
+        raise WorkflowError(problems[0])
     return workflow_repo.Repo(path, record)
 
 

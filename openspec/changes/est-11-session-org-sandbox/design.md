@@ -121,3 +121,16 @@ wrapper set as `shell`.
 - The org scan is about 0.1 s warm on the largest org (1.7 s cold).
 - `shared` is needed for the instance's own files: `workflow.py` and other
   engine commands read them, and they live in another org's folder.
+
+## Built in 2.2 (`bin/session_shell.py`)
+
+- Records: `<state>/session-boxes/<session id>.json` with `folder`.
+- With any org in `services.gate.session_sandbox`, a session with no record is
+  refused, whatever its org would be.
+- Shared read-only: the instance's `instance.json` and `roster.json`. They
+  name every org's agents. Roles and manifests stay hidden, so engine commands
+  that load the whole instance fail in a box; `workflow.py` reads only the two
+  files (`instance.org_record`).
+- The Claude logins' credential files are masked too: the provider reads them
+  itself, a command never needs to.
+- A folder in no org (the home, the repo root) is not boxed.
