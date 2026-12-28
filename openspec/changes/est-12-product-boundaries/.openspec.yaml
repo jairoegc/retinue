@@ -1,0 +1,3 @@
+# A draft with no specs yet: remove this line when they are written.
+schema: spec-driven
+skip_specs: true

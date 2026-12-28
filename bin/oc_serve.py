@@ -90,6 +90,7 @@ def prepare_server(
     roster: dict,
     plugin_dir: Path,
     shared_config: tuple[str, ...] = (),
+    name: str = "server",
 ) -> tuple[Path, Path]:
     """Create the server account and its config.
 
@@ -105,7 +106,7 @@ def prepare_server(
     Returns:
         (account directory, opencode.json path).
     """
-    account = account_dir("server", product.NAME, root)
+    account = account_dir(name, product.NAME, root)
     config = build_config(roster, plugin_dir)
     config_file = prepare_account(
         account,

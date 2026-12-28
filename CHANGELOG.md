@@ -20,6 +20,9 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Added
 
 - **Renaming a session raises no card again** on OpenCode 2.6.7 (gate 0.3.7).
+- **`bin/front_opencode.py`: the OpenCode a front-end starts itself** (EST-6
+  2.1): pinned version, gate and plugins, account and outer box, or nothing.
+  Not wired up yet.
 - **A boxed org reads GitHub with its own read-only token** (`bin/box_token.py
   set|check <org>`), and the doctor area `session-box` checks that the box
   holds.
