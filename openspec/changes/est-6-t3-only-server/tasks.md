@@ -12,7 +12,9 @@
 
 - [x] 2.1 The wrapper: pin, config, environment, box, refusals
 - [x] 2.2 Plugin: title, thread and busy state in the session record
-- [ ] 2.3 Host delivery: timer and path unit
+- [x] 2.3 Host delivery: timer and path unit
+      (built, not installed. Left for 4.1: turn the plugin's own delivery off,
+      and notify the operator once when the front-end is down)
 - [ ] 2.4 `front_end.py`: open, send and close without the server
 
 ## 3. Move the callers

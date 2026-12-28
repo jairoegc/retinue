@@ -544,10 +544,13 @@ class Store:
 
     def _live_sessions(self, agent: str) -> list:
         where, args = self._live_where()
-        return self.db.execute(
-            f"SELECT * FROM sessions WHERE agent=? AND {where} ORDER BY active_at DESC",
-            [agent, *args],
-        ).fetchall()
+        return self._reachable(
+            self.db.execute(
+                f"SELECT * FROM sessions WHERE agent=? AND {where}"
+                " ORDER BY active_at DESC",
+                [agent, *args],
+            ).fetchall()
+        )
 
     def set_mode(self, session: str, directory: str | None, mode: str) -> dict:
         if mode not in MODES:
@@ -1280,6 +1283,8 @@ class Store:
         Wakes are recorded here, before the plugin sends them, so a second
         call never wakes the same message twice.
         """
+        # The host's tick can only reach a session through its thread.
+        self._threaded_only = bool(request.get("threaded_only"))
         self._tx()
         try:
             result = self._pending_locked(request)
@@ -1288,6 +1293,33 @@ class Store:
         except Exception:
             self.db.execute("ROLLBACK")
             raise
+        finally:
+            self._threaded_only = False
+
+    _threaded_only = False
+
+    def _reachable(self, sessions: list) -> list:
+        if not self._threaded_only:
+            return sessions
+        return [s for s in sessions if front_end.thread_of(s["id"])]
+
+    def wake_failed(self, request: dict) -> dict:
+        """The turn was never sent: give the wake back, so a later tick tries."""
+        message_id = int(request["message"])
+
+        def work() -> dict:
+            gone = self.db.execute(
+                "DELETE FROM deliveries WHERE message=? AND kind='wake'", (message_id,)
+            ).rowcount
+            if gone:
+                self.db.execute(
+                    "UPDATE threads SET wakes=max(0, wakes-1) WHERE id="
+                    "(SELECT thread FROM messages WHERE id=?)",
+                    (message_id,),
+                )
+            return {"message": message_id, "given_back": bool(gone)}
+
+        return self._atomic(work)
 
     # ---- waiting approvals (front-end-delivery D7) ----
 
@@ -1371,6 +1403,7 @@ class Store:
         sessions = self.db.execute(
             f"SELECT * FROM sessions WHERE {where} ORDER BY active_at DESC", args
         ).fetchall()
+        sessions = self._reachable(sessions)
         entries, wakes = [], []
         woken_messages: set = set()
         for session in sessions:
@@ -2052,6 +2085,7 @@ API_OPS = {
     "task": Store.task,
     "opened": Store.opened,
     "open-refused": Store.open_refused,
+    "wake-failed": Store.wake_failed,
     "spawn-thread": Store.spawn_thread,
     "spawn-bind": Store.spawn_bind,
 }

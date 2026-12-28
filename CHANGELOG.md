@@ -25,6 +25,9 @@ versions follow [Semantic Versioning](https://semver.org/).
   Not wired up yet.
 - **Every root session leaves a record** (folder, title, busy) that can be
   read with OpenCode off (EST-6 2.2).
+- **Mail delivered from the host** through the front-end's threads
+  (`bin/mail_deliver.py`, EST-6 2.3), with its user units. Nothing installs
+  them yet.
 - **A boxed org reads GitHub with its own read-only token** (`bin/box_token.py
   set|check <org>`), and the doctor area `session-box` checks that the box
   holds.

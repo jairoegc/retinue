@@ -222,6 +222,12 @@ def thread_of(session_id: str) -> str | None:
     return _read_threads().get(session_id)
 
 
+def bind(session_id: str, thread_id: str) -> None:
+    threads = _read_threads()
+    threads[session_id] = thread_id
+    _write_threads(threads)
+
+
 def recent_failure(now: float) -> bool:
     try:
         return now - float(LAST_FAILURE_FILE.read_text()) < COOLDOWN_SECONDS
