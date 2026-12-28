@@ -13,9 +13,6 @@ versions follow [Semantic Versioning](https://semver.org/).
   sessions ungated (measured on 2.6.7). The engine now repeats its plugins in
   `OPENCODE_CONFIG_CONTENT`, which outranks any repo. No other plugin a repo
   declares loads either, and the doctor names its local MCP servers.
-
-### Security
-
 - **A sandboxed run could leave its sandbox** through the user's systemd, the
   Docker socket, and on WSL the Windows interop and drives. `/run` and `/mnt`
   are now empty inside it, for delegated runs too.
