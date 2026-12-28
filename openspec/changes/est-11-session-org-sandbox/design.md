@@ -97,6 +97,7 @@ wrapper set as `shell`.
 |---|---|
 | record written before the first command, from the `context` hook | yes |
 | child and grandchild sessions inherit the first folder through `parentID` | yes |
+| real Claude login and a real reply inside the outer box, both accounts (operator) | yes |
 | `workdir` in another org; symlink into it; `../..` | not reachable |
 | background command; command that exceeds its timeout | stays boxed |
 | `session.move` to another org, then a command | box stays in the first org |
