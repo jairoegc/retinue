@@ -2,10 +2,10 @@
 
 ## 1. Spike (scratch server, fake secrets; stop if one fails)
 
-- [ ] 1.1 The plugin records a session before its first command, child sessions included
-- [ ] 1.2 `session.move`, symlinks, nested subagents, background and timed-out commands stay in the first org
+- [x] 1.1 The plugin records a session before its first command, child sessions included
+- [x] 1.2 `session.move`, symlinks, nested subagents, background and timed-out commands stay in the first org
 - [ ] 1.3 The real Claude login and a real reply work inside the outer box
-- [ ] 1.4 Cost of listing secret files in the largest repo, per command
+- [x] 1.4 Cost of listing secret files in the largest repo, per command
 - [ ] 1.5 Record the results in the design
 
 ## 2. Boxes (tests first)

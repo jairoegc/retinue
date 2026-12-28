@@ -87,3 +87,26 @@ orgs, a box that cannot be built refuses the command and says why.
   descendant session, not only direct children.
 - Plugins load in the background: an unknown session stays refused, and the
   rollout proves the first call after a server start is gated.
+
+## Spike results (2026-12-28, OpenCode 2.6.7)
+
+Stub model, temporary HOME, two fake orgs, a probe plugin and a minimal
+wrapper set as `shell`.
+
+| Case | Result |
+|---|---|
+| record written before the first command, from the `context` hook | yes |
+| child and grandchild sessions inherit the first folder through `parentID` | yes |
+| `workdir` in another org; symlink into it; `../..` | not reachable |
+| background command; command that exceeds its timeout | stays boxed |
+| `session.move` to another org, then a command | box stays in the first org |
+| listing cost, largest repo (about 27,000 files) | under 0.1 s per walk |
+
+- The wrapper gets `-c <command>` and the call's `workdir` as its directory.
+  It must change to a folder inside the box when `workdir` is outside.
+- `session.get` gives the folder as `location.directory`.
+- A moved session keeps working in its first folder and cannot read the new
+  one. Say so in the refusal, or refuse the move.
+- A shell command typed by the operator before any model call has no record
+  and would be refused. Check this when building the plugin.
+- No cache is needed for the secret file list (D5).
