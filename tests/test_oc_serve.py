@@ -345,3 +345,13 @@ def test_the_server_does_not_start_without_the_box_it_needs(tmp_path, monkeypatc
 
     with pytest.raises(ValueError, match="no bwrap"):
         oc_serve.box_server(tmp_path / "c.json", ["opencode"], ["acme"], tmp_path)
+
+
+def test_the_plugin_reads_the_same_box_variable():
+    source = (
+        Path(oc_serve.__file__).parent.parent / "opencode/session_box.ts"
+    ).read_text()
+
+    assert "_SESSION_BOX`" in source and oc_serve.product.env("SESSION_BOX").endswith(
+        "_SESSION_BOX"
+    )

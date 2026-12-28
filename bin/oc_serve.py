@@ -209,6 +209,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         orgs = session_shell.boxed_orgs(current)
         command = box_server(config_file, command, orgs, Path.home())
+        if orgs:
+            # The plugin records sessions and checks tool paths only then.
+            env[product.env("SESSION_BOX")] = "1"
     except (ValueError, session_shell.Refused) as exc:
         logger.error("%s", exc)
         return EXIT_REFUSED
