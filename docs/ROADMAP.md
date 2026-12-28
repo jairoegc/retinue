@@ -59,6 +59,8 @@ prompt tools; EST-31 gets per-call ids in Code Mode.
   (look at it in EST-6).
 - From a boxed session, engine commands that load the whole instance fail on
   agents of hidden orgs.
+- In a boxed session `test_no_leak.py` skips the deny-list checks, because the
+  list is hidden: run it unboxed before publishing.
 
 ## Parked
 
