@@ -40,6 +40,7 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(instance, "current", lambda: loaded)
     state = tmp_path / "state"
     monkeypatch.setattr(shell.state_paths, "state_root", lambda *_: state)
+    monkeypatch.setattr(shell, "TMP_ROOT", tmp_path / "scratch")
     return tmp_path
 
 
@@ -119,3 +120,24 @@ def test_an_orgs_record_needs_only_the_two_shared_files(world, monkeypatch):
 
     assert record_of == json.loads((home / "instance.json").read_text())["orgs"]["acme"]
     assert instance.org_record(world) == {}
+
+
+def test_a_boxed_command_does_not_inherit_the_servers_login():
+    accounts = str(shell.gate_policy.OPENCODE_ACCOUNTS_DIR)
+    env = {name: "x" for name in shell.run_env.OPENCODE_SERVER_VARS}
+    env |= {"XDG_CONFIG_HOME": f"{accounts}/server/config", "XDG_RUNTIME_DIR": "/r"}
+    env |= {"PATH": "/bin", "OPENCODE_CONFIG": "c"}
+
+    assert shell.boxed_env(env) == {"XDG_RUNTIME_DIR": "/r", "PATH": "/bin"}
+
+
+@needs_bwrap
+def test_tmp_is_the_sessions_own_and_persists(world):
+    record(world, "repos/acme/planning")
+    for script in ("echo kept > /tmp/note", "cat /tmp/note"):
+        done = subprocess.run(
+            argv(world, script), capture_output=True, text=True, check=False
+        )
+
+    assert done.stdout == "kept\n"
+    assert (world / "scratch" / SID / "note").read_text() == "kept\n"

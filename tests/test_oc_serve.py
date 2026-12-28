@@ -11,6 +11,7 @@
 """Tests for bin/oc_serve.py."""
 
 import json
+import os
 import stat
 import sys
 from pathlib import Path
@@ -317,3 +318,30 @@ def test_a_wrong_configured_binary_is_refused_with_its_path(
     monkeypatch.setenv(oc_serve.PASSWORD_ENV, SENTINEL)
     fake_instance.opencode_bin = broken
     assert oc_serve.main(["--hostname", "127.0.0.1", "--root", str(tmp_path)]) == 1
+
+
+def test_with_no_org_boxed_the_server_command_is_unchanged(tmp_path):
+    config = tmp_path / "opencode.json"
+    config.write_text("{}")
+
+    assert oc_serve.box_server(config, ["opencode"], [], tmp_path) == ["opencode"]
+    assert config.read_text() == "{}"
+
+
+def test_a_boxed_org_wraps_the_server_and_sets_the_shell(tmp_path, monkeypatch):
+    monkeypatch.setattr(oc_serve.sandbox, "available", lambda: None)
+    config = tmp_path / "opencode.json"
+    config.write_text("{}")
+
+    command = oc_serve.box_server(config, ["opencode"], ["acme"], tmp_path)
+
+    assert command[0] == "bwrap" and command[-2:] == ["--", "opencode"]
+    assert json.loads(config.read_text())["shell"] == str(oc_serve.SESSION_SHELL)
+    assert os.access(oc_serve.SESSION_SHELL, os.X_OK)
+
+
+def test_the_server_does_not_start_without_the_box_it_needs(tmp_path, monkeypatch):
+    monkeypatch.setattr(oc_serve.sandbox, "available", lambda: "no bwrap")
+
+    with pytest.raises(ValueError, match="no bwrap"):
+        oc_serve.box_server(tmp_path / "c.json", ["opencode"], ["acme"], tmp_path)

@@ -29,12 +29,17 @@ from pathlib import Path
 import gate_policy
 import grants
 import instance
+import product
+import run_env
 import sandbox
 import state_paths
 
 SHELL = "/bin/bash"
 REFUSED_EXIT = 126
 RECORDS_DIR = "session-boxes"
+# A session's temporary folder, seen at the same path by its file tools and
+# as /tmp by its commands.
+TMP_ROOT = Path("/tmp/opencode")
 SESSION_ID_RE = re.compile(r"^ses_[A-Za-z0-9]+$")
 
 
@@ -47,7 +52,8 @@ def record_path(loaded, session_id: str) -> Path:
 
 
 def boxed_orgs(loaded) -> list:
-    orgs = loaded.data["services"]["gate"].get("session_sandbox") or []
+    data = getattr(loaded, "data", None) or {}
+    orgs = data.get("services", {}).get("gate", {}).get("session_sandbox") or []
     if not isinstance(orgs, list) or not all(isinstance(o, str) for o in orgs):
         raise Refused("services.gate.session_sandbox must be a list of orgs")
     return orgs
@@ -83,7 +89,19 @@ def _homes(loaded) -> dict:
     }
 
 
-def plan(loaded, folder: Path, cwd: Path) -> sandbox.SessionBox | None:
+def session_tmp(session_id: str) -> Path:
+    path = TMP_ROOT / session_id
+    path.mkdir(parents=True, exist_ok=True, mode=0o700)
+    return path
+
+
+def plan(
+    loaded,
+    folder: Path,
+    cwd: Path,
+    session_id: str | None = None,
+    scan: bool = True,
+) -> sandbox.SessionBox | None:
     """The box for a session in `folder`, None when its org is not boxed."""
     orchestrator = loaded.roster["agents"].get(loaded.orchestrator["id"], {})
     home_of_orchestrator = orchestrator.get("home")
@@ -115,7 +133,9 @@ def plan(loaded, folder: Path, cwd: Path) -> sandbox.SessionBox | None:
     # lives in the orchestrator's folder, outside this org.
     shared = [loaded.home / n for n in ("instance.json", "roster.json")]
     # The provider reads its login itself; a command never needs to.
-    logins = [d / ".credentials.json" for d in loaded.claude_config_dirs()]
+    private_dirs, private_files = sandbox.private_paths(
+        Path.home(), loaded.claude_config_dirs()
+    )
     return sandbox.session_box(
         folder=folder,
         org_folders=own,
@@ -123,14 +143,20 @@ def plan(loaded, folder: Path, cwd: Path) -> sandbox.SessionBox | None:
         home=Path.home(),
         hidden=[
             gate_policy.OPENCODE_ACCOUNTS_DIR,
+            product.data_dir(),
             state_paths.state_root(loaded.home),
+            *private_dirs,
         ],
         git_dir=git_common_dir(folder),
         grants=granted,
         shared=[p for p in shared if p.is_file()],
         foreign=foreign,
-        secrets=[*sandbox.secret_files([*own, *granted]), *logins],
+        secrets=[
+            *(sandbox.secret_files([*own, *granted]) if scan else []),
+            *private_files,
+        ],
         cwd=cwd,
+        tmp=session_tmp(session_id) if session_id else None,
     )
 
 
@@ -145,7 +171,8 @@ def command(argv: list[str], session_id: str, cwd: Path) -> list[str]:
         loaded = instance.current()
         if not boxed_orgs(loaded):
             return plain
-        box = plan(loaded, session_folder(loaded, session_id), cwd)
+        folder = session_folder(loaded, session_id)
+        box = plan(loaded, folder, cwd, session_id)
         if box is None:
             return plain
         reason = sandbox.available()
@@ -156,13 +183,27 @@ def command(argv: list[str], session_id: str, cwd: Path) -> list[str]:
         raise Refused(str(exc)) from exc
 
 
+def boxed_env(env: dict) -> dict:
+    """What a boxed command inherits: not the server's login, not the
+    account's XDG folders, which the box hides."""
+    drop = {*run_env.OPENCODE_SERVER_VARS, "OPENCODE_CONFIG"}
+    accounts = str(gate_policy.OPENCODE_ACCOUNTS_DIR)
+    drop |= {
+        k for k, v in env.items() if k.startswith("XDG_") and v.startswith(accounts)
+    }
+    return {k: v for k, v in env.items() if k not in drop}
+
+
 def main(argv: list[str]) -> int:
     try:
         run = command(argv, os.environ.get("OPENCODE_SESSION_ID", ""), Path.cwd())
     except Refused as exc:
         print(f"session box: refused, {exc}", file=sys.stderr)
         return REFUSED_EXIT
-    os.execvp(run[0], run)
+    env = os.environ
+    if run[0] != SHELL:
+        env = boxed_env(dict(os.environ))
+    os.execvpe(run[0], run, env)
 
 
 if __name__ == "__main__":

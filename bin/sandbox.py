@@ -171,6 +171,25 @@ class SessionBox:
     hidden_dirs: tuple[Path, ...]
     hidden_files: tuple[Path, ...]
     cwd: Path
+    tmp: Path | None = None
+
+
+# What other orgs' work leaves in the home: transcripts, memory, history.
+PRIVATE_DIRS = (".engram", ".codex")
+PRIVATE_FILES = (".bash_history", ".zsh_history", ".python_history")
+# The same, inside each Claude login's folder.
+CLAUDE_PRIVATE = ("projects", "todos", "shell-snapshots", "file-history", "plans")
+CLAUDE_PRIVATE_FILES = (".credentials.json", "history.jsonl")
+
+
+def private_paths(home: Path, claude_dirs: Iterable[Path]) -> tuple[list, list]:
+    """(dirs, files) no session command may see: they cross orgs."""
+    dirs = [home / d for d in PRIVATE_DIRS]
+    files = [home / f for f in PRIVATE_FILES]
+    for login in claude_dirs:
+        dirs += [login / d for d in CLAUDE_PRIVATE]
+        files += [login / f for f in CLAUDE_PRIVATE_FILES]
+    return dirs, files
 
 
 def secret_files(folders: Iterable[Path]) -> list[Path]:
@@ -197,6 +216,7 @@ def session_box(
     secrets: Iterable[Path] = (),
     cwd: Path | None = None,
     approved: bool = False,
+    tmp: Path | None = None,
 ) -> SessionBox:
     """Plan the box of one command.
 
@@ -213,6 +233,7 @@ def session_box(
         secrets: secret files found in what the command sees.
         cwd: the folder the command asked for.
         approved: the operator released this exact command; it gets logins.
+        tmp: the session's own folder, mounted as /tmp.
 
     Raises:
         ValueError: the folder is not the org's, the git folder is not
@@ -246,6 +267,7 @@ def session_box(
         hidden_dirs=(*closed, *_unique(foreign)),
         hidden_files=(*files, *_unique(secrets)),
         cwd=here,
+        tmp=tmp,
     )
 
 
@@ -256,7 +278,8 @@ def session_argv(box: SessionBox) -> list[str]:
         ValueError: a folder to bind is missing.
     """
     argv = [BWRAP, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]
-    argv += ["--tmpfs", "/tmp", "--tmpfs", str(box.repo_root)]
+    argv += ["--bind", str(box.tmp), "/tmp"] if box.tmp else ["--tmpfs", "/tmp"]
+    argv += ["--tmpfs", str(box.repo_root)]
     for flag, paths in (("--ro-bind", box.visible), ("--bind", box.writable)):
         for path in paths:
             if not path.exists():
@@ -270,5 +293,20 @@ def session_argv(box: SessionBox) -> list[str]:
         # and give its name away.
         if file.is_file() and not any(_inside(file, d) for d in box.hidden_dirs):
             argv += ["--ro-bind", "/dev/null", str(file)]
+    if box.tmp:
+        # Also at its own path, so a file a tool wrote is there for a command.
+        argv += ["--bind", str(box.tmp), str(box.tmp)]
     argv += ["--chdir", str(box.cwd), "--unshare-pid", "--die-with-parent"]
     return [*argv, "--new-session", "--"]
+
+
+def outer_argv(home: Path) -> list[str]:
+    """The bwrap prefix of the OpenCode process itself (est-11 D2).
+
+    Hides only what no part of the process and no approved command needs.
+    """
+    argv = [BWRAP, "--dev-bind", "/", "/", "--die-with-parent"]
+    store = home / HIDDEN_DIRS[0]
+    if store.is_dir():
+        argv += ["--tmpfs", str(store)]
+    return [*argv, "--"]

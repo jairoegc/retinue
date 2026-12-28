@@ -30,6 +30,8 @@ from pathlib import Path
 import instance
 import product
 import run_env
+import sandbox
+import session_shell
 from headless_opencode import (
     DEFAULT_ACCOUNTS_ROOT,
     account_dir,
@@ -42,6 +44,7 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_PORT = 4096
 SERVER_USERNAME = "opencode"  # the server only accepts this username
+SESSION_SHELL = Path(__file__).resolve().parent / "session_shell.py"
 PASSWORD_ENV = "OPENCODE_SERVER_PASSWORD"  # what the unit supplies
 PASSWORD_ENV_HOOK = "ORCH_SERVE_PASSWORD"  # test hook only, see header
 EXIT_REFUSED = 1
@@ -138,6 +141,25 @@ def server_command(opencode_bin: str, hostname: str, port: int) -> list[str]:
     return [opencode_bin, "serve", "--hostname", hostname, "--port", str(port)]
 
 
+def box_server(config_file: Path, command: list[str], orgs: list, home: Path) -> list:
+    """With orgs in services.gate.session_sandbox, point OpenCode's shell at
+    the session wrapper and run the process in the outer box. With none, the
+    command is returned unchanged.
+
+    Raises:
+        ValueError: the box is wanted and cannot be built.
+    """
+    if not orgs:
+        return command
+    reason = sandbox.available()
+    if reason:
+        raise ValueError(f"session_sandbox is on and {reason}")
+    written = json.loads(config_file.read_text())
+    written["shell"] = str(SESSION_SHELL)
+    config_file.write_text(json.dumps(written, indent=2))
+    return [*sandbox.outer_argv(home), *command]
+
+
 # --[ 4. main ]---------------------------------------------------------------
 
 
@@ -184,6 +206,12 @@ def main(argv: list[str] | None = None) -> int:
     print(f"username: {SERVER_USERNAME}; stop with Ctrl-C")
     # cwd decides which project the web UI lists first: the instance repo.
     command = server_command(opencode_bin, args.hostname, args.port)
+    try:
+        orgs = session_shell.boxed_orgs(current)
+        command = box_server(config_file, command, orgs, Path.home())
+    except (ValueError, session_shell.Refused) as exc:
+        logger.error("%s", exc)
+        return EXIT_REFUSED
     return subprocess.call(command, cwd=current.home, env=env)
 
 
