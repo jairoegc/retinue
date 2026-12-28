@@ -17,9 +17,9 @@ its replacement works.
 
 | Step | Change | Needs | Move on when | State |
 |---|---|---|---|---|
-| 1 | EST-29 `opencode-2-6` | | canaries and a real turn per Claude account | done but 3.2 |
+| 1 | EST-29 `opencode-2-6` | | canaries and a real turn per Claude account | done, archived |
 | 2a | EST-30 `work-item-flow` | | one real item through every stage | built; 4.1 to 4.4 open |
-| 2b | EST-11 `session-org-sandbox` | 1 | a week without a false refusal | on for the first org; 3.3 and 3.4 open |
+| 2b | EST-11 `session-org-sandbox` | 1 | a week without a false refusal | on for the first org since 2026-12-28; 3.4 open |
 | 3 | EST-6 `t3-only-server` | 1, 2b | a week with our server stopped | proposed |
 | 4 | EST-31 `native-cards` (gate) | 2b, 3 | fewer cards, none passing without one | outlined |
 | 5 | EST-32 `retire-orchestrator` | 3, 4 | two idle weeks, nothing missed | outlined |

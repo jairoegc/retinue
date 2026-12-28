@@ -18,4 +18,6 @@
 ## 3. After
 
 - [x] 3.1 Gate: allow `opencode.session.rename` (three-part name) without a card
-- [ ] 3.2 Prove that a tool call right after a server start is gated
+- [x] 3.2 Prove that a tool call right after a server start is gated
+      (2026-12-28, gate 0.3.7, 2.6.7: a private server started from nothing,
+      6 of 6 first pushes denied; without the plugin the push ran)
