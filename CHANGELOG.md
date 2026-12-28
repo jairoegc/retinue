@@ -6,8 +6,18 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased] — toward 1.0.0
 
+### Security
+
+- **A repo's own config could switch the gate off.** `{"plugins":
+  ["-retinue-gate", "-retinue"]}` in a repo's `opencode.json` ran its
+  sessions ungated (measured on 2.6.7). The engine now repeats its plugins in
+  `OPENCODE_CONFIG_CONTENT`, which outranks any repo.
+
 ### Added
 
+- **The session box (EST-11), off until `services.gate.session_sandbox` lists
+  an org.** Shell commands run in their org's bubblewrap box, file tools are
+  checked by path, and the server runs in an outer box.
 - **One work item flow (EST-30).** `bin/workflow.py start|status|ready|release`,
   `devtask.py start --item`, a session rule block from `orgs.<org>.workflow`,
   and the doctor's `flow` area. An org without `workflow` works as before.

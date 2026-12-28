@@ -12,8 +12,8 @@
 
 - [x] 2.1 `bin/sandbox.py`: a session plan from folder, org, grants and worktree (pure)
 - [x] 2.2 The shell wrapper: read the record, build the box, refuse when it cannot
-- [ ] 2.3 The outer box in the wrapper that starts OpenCode
-- [ ] 2.4 Plugin: session record and the path check for file tools
+- [x] 2.3 The outer box in the wrapper that starts OpenCode
+- [x] 2.4 Plugin: session record and the path check for file tools
 - [ ] 2.5 Gate: one-use record when a card releases a shell command; the wrapper consumes it
 
 ## 3. Rollout

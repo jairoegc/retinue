@@ -141,10 +141,13 @@ def server_command(opencode_bin: str, hostname: str, port: int) -> list[str]:
     return [opencode_bin, "serve", "--hostname", hostname, "--port", str(port)]
 
 
-def box_server(config_file: Path, command: list[str], orgs: list, home: Path) -> list:
+def box_server(command: list, orgs: list, home: Path, env: dict) -> list:
     """With orgs in services.gate.session_sandbox, point OpenCode's shell at
-    the session wrapper and run the process in the outer box. With none, the
-    command is returned unchanged.
+    the session wrapper, tell the plugin the box is on, and run the process
+    in the outer box. With none, nothing changes.
+
+    The shell is set in OPENCODE_CONFIG_CONTENT: a repo's own opencode.json
+    overrides the config file, and only this outranks it.
 
     Raises:
         ValueError: the box is wanted and cannot be built.
@@ -154,9 +157,10 @@ def box_server(config_file: Path, command: list[str], orgs: list, home: Path) ->
     reason = sandbox.available()
     if reason:
         raise ValueError(f"session_sandbox is on and {reason}")
-    written = json.loads(config_file.read_text())
-    written["shell"] = str(SESSION_SHELL)
-    config_file.write_text(json.dumps(written, indent=2))
+    content = json.loads(env.get("OPENCODE_CONFIG_CONTENT") or "{}")
+    content["shell"] = str(SESSION_SHELL)
+    env["OPENCODE_CONFIG_CONTENT"] = json.dumps(content)
+    env[product.env("SESSION_BOX")] = "1"
     return [*sandbox.outer_argv(home), *command]
 
 
@@ -208,10 +212,7 @@ def main(argv: list[str] | None = None) -> int:
     command = server_command(opencode_bin, args.hostname, args.port)
     try:
         orgs = session_shell.boxed_orgs(current)
-        command = box_server(config_file, command, orgs, Path.home())
-        if orgs:
-            # The plugin records sessions and checks tool paths only then.
-            env[product.env("SESSION_BOX")] = "1"
+        command = box_server(command, orgs, Path.home(), env)
     except (ValueError, session_shell.Refused) as exc:
         logger.error("%s", exc)
         return EXIT_REFUSED

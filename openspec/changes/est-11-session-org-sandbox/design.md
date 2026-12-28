@@ -134,3 +134,23 @@ wrapper set as `shell`.
 - The Claude logins' credential files are masked too: the provider reads them
   itself, a command never needs to.
 - A folder in no org (the home, the repo root) is not boxed.
+
+## Built in 2.3 and 2.4, and what end to end showed (2026-12-28)
+
+- A repo's `opencode.json` overrides `shell` and can remove plugins. Both are
+  now set in `OPENCODE_CONFIG_CONTENT`, which outranks it.
+- File tools and the session's temporary folder: `/tmp/opencode/<session>` is
+  `/tmp` for its commands.
+- Stub model, two synthetic orgs: the other org is not reachable from the
+  shell, `workdir`, `read`, `grep`, a subagent or after `session.move`; the
+  same script with nothing boxed reads it.
+- Not proven end to end: a file read inside Code Mode after its card. The
+  plugin hook fires for calls inside Code Mode (spike, with `session.move`).
+
+## Open: a repo's config can still run code (measured 2026-12-28)
+
+A plugin in `.opencode/plugins` or listed by the repo runs inside the OpenCode
+process, and a local MCP server it declares runs as its own process. Neither
+asks for a card, and neither is inside a box. Until this is closed, the box
+separates orgs from an agent's tool calls, not from a repo whose config is
+hostile or was written by one.

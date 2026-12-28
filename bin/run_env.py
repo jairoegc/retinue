@@ -14,6 +14,7 @@
 # ----------------------------------------------------------------------------
 """Environment builders shared by the engine's commands."""
 
+import json
 import os
 from collections.abc import Mapping
 from pathlib import Path
@@ -50,6 +51,22 @@ def claude_env(
     return env
 
 
+def pinned_plugins(config_file: Path) -> dict[str, str]:
+    """Repeat the config's plugins where no repo can drop them.
+
+    A repo's own opencode.json may remove a plugin by id ("-retinue-gate"),
+    which would run its sessions ungated; OPENCODE_CONFIG_CONTENT outranks
+    it. A plugin listed twice loads once.
+    """
+    try:
+        plugins = json.loads(config_file.read_text()).get("plugins")
+    except (OSError, ValueError, AttributeError):
+        return {}
+    if not plugins:
+        return {}
+    return {"OPENCODE_CONFIG_CONTENT": json.dumps({"plugins": plugins})}
+
+
 def opencode_env(
     account: Path,
     config_file: Path,
@@ -57,7 +74,8 @@ def opencode_env(
     delegated_env: str | None = None,
     extra: Mapping[str, str] | None = None,
 ) -> dict[str, str]:
-    """Build an OpenCode child's environment: nine names (ten when delegated).
+    """Build an OpenCode child's environment: nine names (ten when delegated),
+    plus the pinned plugins when the config lists any.
 
     Args:
         account: the account directory.
@@ -89,6 +107,7 @@ def opencode_env(
         "OPENCODE_DISABLE_CLAUDE_CODE": "1",
         "OPENCODE_CLAUDE_PATH": str(CLAUDE_LOGIN_WRAPPER),
         "PATH": base.get("PATH", ""),
+        **pinned_plugins(config_file),
         # Marks the run as delegated for the gate: no approval is recorded
         # from its prompt and no external write is drafted for the operator.
         **({delegated_env: DELEGATED_MARKER} if delegated_env else {}),
