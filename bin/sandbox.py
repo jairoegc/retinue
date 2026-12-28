@@ -1,6 +1,6 @@
 # ----------------------------------------------------------------------------
 #  FILE     sandbox.py
-#  PURPOSE  The bubblewrap prefix a headless OpenCode run starts under.
+#  PURPOSE  The bubblewrap prefix of a headless run and of a session command.
 #  PART OF  retinue
 #  CREATED  2026-12-08
 # ----------------------------------------------------------------------------
@@ -15,8 +15,10 @@
 #  GOTCHA   bwrap fails on a missing mount source: absent paths are skipped
 #           for hides and refused for writable binds.
 # ----------------------------------------------------------------------------
-"""Build the bwrap argv prefix for one sandboxed run."""
+"""Build the bwrap argv prefix for a run or for a session's shell command."""
 
+import os
+import re
 import shutil
 import subprocess
 from collections.abc import Iterable
@@ -127,3 +129,146 @@ def available() -> str | None:
     if done.returncode != 0:
         return f"bwrap probe failed: {done.stderr.strip()[:200]}"
     return None
+
+
+# --[ session commands ]-------------------------------------------------------
+#
+# The box of one shell command in an interactive session (est-11 D1, D2). The
+# session's recorded folder and org decide it, never the command's folder.
+# Order matters: every org is hidden, the session's own is put back, writable
+# folders go on top, and the hides of credentials and secret files go last so
+# no earlier bind can bring them back.
+
+# The hidden folders an approved command gets back.
+LOGIN_DIRS = (".ssh", ".config/gh")
+# The file names the gate's secrets guard refuses in a command's text.
+SECRET_FILE_RE = re.compile(
+    r"^(\.env(\.(?!(example|sample|template)$)[\w-]+)?"
+    r"|id_(rsa|ecdsa|ed25519)"
+    r"|.*[\w-]\.(pem|key|p12|pfx))$"
+)
+# Installed dependencies carry public certificates that tools need.
+UNSCANNED_DIRS = frozenset({".git", "node_modules", ".venv", "venv", "__pycache__"})
+
+
+@dataclass(frozen=True)
+class SessionBox:
+    """What one session command sees.
+
+    Attributes:
+        repo_root: the folder that holds every org; hidden as a whole.
+        visible: read-only folders or files: the org's own, and shared ones.
+        writable: the session's folder, its git folder and its grants.
+        hidden_dirs: credential stores, engine state, other orgs' folders
+            nested inside a visible one.
+        hidden_files: credential files and repo secret files.
+        cwd: where the command starts.
+    """
+
+    repo_root: Path
+    visible: tuple[Path, ...]
+    writable: tuple[Path, ...]
+    hidden_dirs: tuple[Path, ...]
+    hidden_files: tuple[Path, ...]
+    cwd: Path
+
+
+def secret_files(folders: Iterable[Path]) -> list[Path]:
+    """Files under `folders` whose name marks them secret, links resolved."""
+    found = []
+    for folder in folders:
+        for current, dirs, files in os.walk(folder):
+            dirs[:] = [d for d in dirs if d not in UNSCANNED_DIRS]
+            found += [Path(current) / f for f in files if SECRET_FILE_RE.match(f)]
+    return [p.resolve() for p in found if p.is_file()]
+
+
+def session_box(
+    *,
+    folder: Path,
+    org_folders: Iterable[Path],
+    repo_root: Path,
+    home: Path,
+    hidden: Iterable[Path],
+    git_dir: Path | None = None,
+    grants: Iterable[Path] = (),
+    shared: Iterable[Path] = (),
+    foreign: Iterable[Path] = (),
+    secrets: Iterable[Path] = (),
+    cwd: Path | None = None,
+    approved: bool = False,
+) -> SessionBox:
+    """Plan the box of one command.
+
+    Args:
+        folder: the session's recorded folder.
+        org_folders: the folders of the session's org.
+        repo_root: the folder that holds every org.
+        home: the operator's home.
+        hidden: folders no command sees (accounts, engine state).
+        git_dir: the repo's common git folder (a worktree's lies elsewhere).
+        grants: folders the operator granted the agent.
+        shared: read-only paths every org may read.
+        foreign: other orgs' folders that lie inside one of `org_folders`.
+        secrets: secret files found in what the command sees.
+        cwd: the folder the command asked for.
+        approved: the operator released this exact command; it gets logins.
+
+    Raises:
+        ValueError: the folder is not the org's, the git folder is not
+            either, or a writable folder would expose a hidden one.
+    """
+    repo_root = repo_root.resolve()
+    folder = folder.resolve()
+    own = _unique(org_folders)
+    if _inside(repo_root, folder) or not any(_inside(folder, o) for o in own):
+        raise ValueError(f"{folder} is not a folder of the session's org")
+    if git_dir is not None and not any(_inside(git_dir.resolve(), o) for o in own):
+        raise ValueError(f"git folder {git_dir} lies outside the session's org")
+    back = LOGIN_DIRS if approved else ()
+    closed = [home / d for d in HIDDEN_DIRS if d not in back]
+    closed += [home / d for d in FRONT_END_STORES.values()]
+    closed += list(hidden)
+    files = [] if approved else [home / f for f in HIDDEN_FILES]
+    writable = _unique([folder, *([git_dir] if git_dir else []), *grants])
+    for target in writable:
+        for store in closed:
+            if _inside(target, store.resolve()) or _inside(store.resolve(), target):
+                raise ValueError(f"writable folder {target} would expose {store}")
+    visible = _unique([*own, *shared])
+    here = (cwd or folder).resolve()
+    if not any(_inside(here, p) for p in (*visible, *writable)):
+        here = folder
+    return SessionBox(
+        repo_root=repo_root,
+        visible=tuple(visible),
+        writable=tuple(writable),
+        hidden_dirs=(*closed, *_unique(foreign)),
+        hidden_files=(*files, *_unique(secrets)),
+        cwd=here,
+    )
+
+
+def session_argv(box: SessionBox) -> list[str]:
+    """The bwrap prefix of a session command; the shell argv follows it.
+
+    Raises:
+        ValueError: a folder to bind is missing.
+    """
+    argv = [BWRAP, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]
+    argv += ["--tmpfs", "/tmp", "--tmpfs", str(box.repo_root)]
+    for flag, paths in (("--ro-bind", box.visible), ("--bind", box.writable)):
+        for path in paths:
+            if not path.exists():
+                raise ValueError(f"folder {path} does not exist")
+            argv += [flag, str(path), str(path)]
+    for folder in box.hidden_dirs:
+        if folder.is_dir():
+            argv += ["--tmpfs", str(folder)]
+    for file in box.hidden_files:
+        # Masking a file inside a hidden folder would create it there, empty,
+        # and give its name away.
+        if file.is_file() and not any(_inside(file, d) for d in box.hidden_dirs):
+            argv += ["--ro-bind", "/dev/null", str(file)]
+    argv += ["--chdir", str(box.cwd), "--unshare-pid", "--die-with-parent"]
+    return [*argv, "--new-session", "--"]

@@ -111,3 +111,13 @@ wrapper set as `shell`.
 - A shell command typed by the operator before any model call has no record
   and would be refused. Check this when building the plugin.
 - No cache is needed for the secret file list (D5).
+
+## Built in 2.1 (`sandbox.session_box`)
+
+- The whole repo root is hidden and the session's org is bound back read-only;
+  writable folders go on top, hides and file masks last.
+- Installed dependencies (`node_modules`, `.venv`, `venv`) are not scanned:
+  they carry public certificates that tools need.
+- The org scan is about 0.1 s warm on the largest org (1.7 s cold).
+- `shared` is needed for the instance's own files: `workflow.py` and other
+  engine commands read them, and they live in another org's folder.
