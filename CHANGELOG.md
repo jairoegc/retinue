@@ -14,8 +14,17 @@ versions follow [Semantic Versioning](https://semver.org/).
   `OPENCODE_CONFIG_CONTENT`, which outranks any repo. No other plugin a repo
   declares loads either, and the doctor names its local MCP servers.
 
+### Security
+
+- **A sandboxed run could leave its sandbox** through the user's systemd, the
+  Docker socket, and on WSL the Windows interop and drives. `/run` and `/mnt`
+  are now empty inside it, for delegated runs too.
+
 ### Added
 
+- **A boxed org reads GitHub with its own read-only token** (`bin/box_token.py
+  set|check <org>`), and the doctor area `session-box` checks that the box
+  holds.
 - **An approved command gets its logins in the box (EST-11 2.5), with gate
   0.3.6.** The gate leaves a one-use note for the exact text in that session.
 - **The session box (EST-11), off until `services.gate.session_sandbox` lists

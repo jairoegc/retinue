@@ -179,3 +179,17 @@ hostile or was written by one.
 Every remote is HTTPS with git's stored credential, hidden in the box, and a
 `fetch` or `pull` raises no card. In a boxed session they fail on a private
 repository until this is decided (before 3.4).
+
+## Reads that need a login: decided
+
+The operator chose a read-only fine-grained token per org
+(`~/.config/<product>/box-tokens/<org>`), shown only to that org's boxes and
+used by git and `gh`. An approved command gets the real login instead.
+
+## Evasions (3.2), each with an unboxed control
+
+Windows drive, a copied Windows program (also with a guessed interop socket),
+user systemd, Docker socket, another org by path and through /proc, nested
+bwrap: all reached unboxed, none boxed. Name resolution works boxed. Local
+Engram, OpenCode and Docker TCP ports: none answered on loopback; the network
+itself stays open.
