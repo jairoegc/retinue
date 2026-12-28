@@ -72,3 +72,12 @@ existing thread history, so delete its base folder afterwards.
 
 1.2 will not read the front-end's data: sessions are not allowed to. The
 first message carries a one-time mark that the plugin records.
+
+### Results, 2026-12-28 (engine 0.1.8, OpenCode 2.6.7, outer box on)
+
+- 1.1: the front-end started the wrapper and a thread in each of two orgs
+  answered. Still to confirm: which Claude login each turn used.
+- 1.3: with Full access the gate's card appeared; it offered approve, decline
+  and cancel, nothing that widens to the workspace. A decline stopped the call.
+- 1.4, half: the front-end stopped the idle OpenCode, and a message typed
+  later found the context. A wake from a host timer is not tried yet.
