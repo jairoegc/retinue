@@ -43,11 +43,7 @@ Linking SHALL create, in the agent repo's `.claude/skills/`, a symbolic
 link to the folder the lookup chose for that skill, the agent's own
 `skills/<name>/` included, and SHALL exclude it from the agent repo's git
 through the local exclude file. Linking SHALL be idempotent. It SHALL
-refuse to replace a real folder of the same name. Links into a source it
-knows (the instance's `skills/`, the engine's `skills/`, the agent's own
-`skills/`) that the agent no longer needs SHALL be removed; other links
-SHALL be left alone, and the doctor SHALL report each link no listed
-skill wants.
+refuse to replace a real folder of the same name.
 
 #### Scenario: Agent repo has its own folder with that name
 - **WHEN** `.claude/skills/expenses` already exists as a real folder
@@ -66,6 +62,12 @@ skill wants.
 #### Scenario: Skill moved from the engine to a pack
 - **WHEN** `instance.json` lists `packs` to move a skill out of the engine
 - **THEN** loading fails, saying packs are retired, and no link moves
+
+### Requirement: Links no listed skill wants are removed or reported
+Links into a source linking knows (the instance's `skills/`, the engine's
+`skills/`, the agent's own `skills/`) that the agent no longer needs SHALL be
+removed; other links SHALL be left alone, and the doctor SHALL report each
+link no listed skill wants.
 
 #### Scenario: Pack dropped from the instance
 - **WHEN** an agent still has a link into a retired pack folder that no

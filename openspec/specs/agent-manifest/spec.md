@@ -13,26 +13,12 @@ An agent repo MAY hold `agent.json` at its root. It SHALL hold `schema`
 `role` (a catalog role) or `role_md` (a path in the repo to the repo's own
 role text), never both. With `role_md` it MAY hold `role_flags`, with
 `persona`, `devtask` and `always_on` as true or false; `role_flags` with
-`role` SHALL be refused. It MAY hold `description`; `defaults` with
-`toolsets`, `skills`, `allowed_tools`, `max_turns`, `tier`, `harness`;
-`requires` with `clis`, `mcp` (server names) and `python` (a project file
-path); `owns` (paths in the repo the agent writes); `gated_scripts` (repo
-paths, each with its free subcommands); and `persona` with `name`,
-`epithet`, `glyph`, `colour`. Unknown keys SHALL be refused, naming the
-key and the file.
+`role` SHALL be refused.
 
 #### Scenario: Valid manifest
 - **WHEN** a repo's `agent.json` has `schema` 1, `name` `expenses` and
   `role_md` `ROLE.md`, and `ROLE.md` exists
 - **THEN** the manifest loads
-
-#### Scenario: Unknown key
-- **WHEN** `agent.json` holds a key `persona_override`
-- **THEN** loading fails, naming the key and the file
-
-#### Scenario: Gated script outside the repo
-- **WHEN** `gated_scripts` names a path that is not inside the repo
-- **THEN** loading fails, naming the path
 
 #### Scenario: Neither role nor role text
 - **WHEN** `agent.json` has no `role` and no `role_md`
@@ -45,6 +31,22 @@ key and the file.
 #### Scenario: Flags for a catalog role
 - **WHEN** `agent.json` has `role` `docs` and `role_flags`
 - **THEN** loading fails: a catalog role's flags are the catalog's
+
+### Requirement: The manifest holds only known keys
+The manifest MAY hold `description`; `defaults` with `toolsets`, `skills`,
+`allowed_tools`, `max_turns`, `tier`, `harness`; `requires` with `clis`,
+`mcp` (server names) and `python` (a project file path); `owns` (paths in
+the repo the agent writes); `gated_scripts` (repo paths, each with its free
+subcommands); and `persona` with `name`, `epithet`, `glyph`, `colour`.
+Unknown keys SHALL be refused, naming the key and the file.
+
+#### Scenario: Unknown key
+- **WHEN** `agent.json` holds a key `persona_override`
+- **THEN** loading fails, naming the key and the file
+
+#### Scenario: Gated script outside the repo
+- **WHEN** `gated_scripts` names a path that is not inside the repo
+- **THEN** loading fails, naming the path
 
 ### Requirement: Standalone contract
 An agent repo with a manifest SHALL work when opened directly in Claude
@@ -71,14 +73,8 @@ Recruiting an agent repo SHALL copy the manifest's role, `role_flags`,
 `defaults` and `gated_scripts` into its roster entry; recruiting again
 SHALL refresh exactly those keys and keep every other key. At load the
 effective settings SHALL be the role's defaults, then the roster entry; a
-manifest's `defaults` SHALL NOT be merged live. A `role_md` role's flags
-SHALL be the roster entry's `role_flags` copy; a flag the copy leaves out
-is off, except `persona`, on when the manifest gives a `persona`. The
-roster entry SHALL name the manifest's role, or the agent is refused.
-Doctor SHALL report a manifest that differs from its roster copy. The
-roster SHALL remain the only place for `home`, `org`, providers,
-`trusted_mcp`, read and write scope and a persona override; a manifest
-holding any of them SHALL be refused.
+manifest's `defaults` SHALL NOT be merged live. Doctor SHALL report a
+manifest that differs from its roster copy.
 
 #### Scenario: Agent raises its own turn cap
 - **WHEN** an agent edits its `agent.json` to set `max_turns` 400
@@ -90,11 +86,22 @@ holding any of them SHALL be refused.
   recruits the repo
 - **THEN** the roster entry lists `web-research` and the agent has it
 
+### Requirement: A repo's own role takes its flags from the roster copy
+A `role_md` role's flags SHALL be the roster entry's `role_flags` copy; a
+flag the copy leaves out is off, except `persona`, on when the manifest
+gives a `persona`. The roster entry SHALL name the manifest's role, or the
+agent is refused.
+
 #### Scenario: Agent makes itself a developer
 - **WHEN** an agent with `role_md` edits its `agent.json` to set
   `role_flags.devtask` true
 - **THEN** `devtask.py` still refuses it and doctor reports the drift in
   `role_flags` until the operator recruits it again
+
+### Requirement: Operator settings live only in the roster
+The roster SHALL remain the only place for `home`, `org`, providers,
+`trusted_mcp`, read and write scope and a persona override; a manifest
+holding any of them SHALL be refused.
 
 #### Scenario: Trust in a manifest
 - **WHEN** `agent.json` holds `trusted_mcp`

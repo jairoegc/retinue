@@ -10,3 +10,6 @@ Detail is added once EST-31 is done.
 - [ ] 6. Reword the other requirements and instructions that name the orchestrator
 - [ ] 7. Two weeks with the orchestrator idle; the operator lists what they missed
 - [ ] 8. Take the orchestrator and the gate agent out of the roster; end the sandbox exemption
+
+- Before archiving: compare the replacement requirements with the current
+  text of the ones removed; `agent-messaging` moved sentences into scenarios.

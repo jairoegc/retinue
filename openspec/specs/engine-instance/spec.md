@@ -221,8 +221,7 @@ in the external-write guard), agent manifests' gated scripts, scoped CLIs, the
 delegated-run marker and the display names, and SHALL regenerate it after
 every change to those inputs. Generation SHALL be atomic. When an input
 cannot be read, the previous policy SHALL stay in force and doctor SHALL
-report the failure. Nothing but the engine SHALL write the policy, and the
-secrets guard SHALL deny gated tool calls that write it.
+report the failure.
 
 #### Scenario: Roster change
 - **WHEN** the operator recruits an agent repo
@@ -239,6 +238,10 @@ secrets guard SHALL deny gated tool calls that write it.
   roster's frozen copy of its manifest, or, with no copy, marks the folder
   unreadable so every script call into it is gated; doctor names the
   manifest
+
+### Requirement: Only the engine writes the gate policy
+Nothing but the engine SHALL write the policy, and the secrets guard SHALL
+deny gated tool calls that write it.
 
 #### Scenario: Agent edits the policy
 - **WHEN** a gated session writes to the policy file

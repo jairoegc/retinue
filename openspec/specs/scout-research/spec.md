@@ -20,11 +20,14 @@ The engine SHALL store the plan as a draft and SHALL start no scout until the op
 - **THEN** no scout is started and no credit is spent
 
 ### Requirement: A run shows its cost and provider split before it starts
-After the plan is approved, the engine SHALL show the scout count, how many scouts land on each provider and the estimated credits, and SHALL start the run only on the operator's confirmation. A run SHALL stop and report what it has when it reaches its scout or credit cap. The caps, the providers scouts may use, each provider's concurrency cap, model and credits per scout, and the default scout count SHALL come from an optional `scout` block in the roster (`providers.<name>.{cap,model,credits}`, `max_scouts`, `max_credits`, `default_count`). The preview SHALL warn when a credit-billed provider (Copilot) carries scouts but has no `credits` value, because the estimate leaves it out.
+After the plan is approved, the engine SHALL show the scout count, how many scouts land on each provider and the estimated credits, and SHALL start the run only on the operator's confirmation. A run SHALL stop and report what it has when it reaches its scout or credit cap.
 
 #### Scenario: Spill onto the subscription is visible
 - **WHEN** the allowed providers cannot carry every scout
 - **THEN** the preview names how many scouts would run on the Claude subscription
+
+### Requirement: Scout caps and costs come from the roster
+The caps, the providers scouts may use, each provider's concurrency cap, model and credits per scout, and the default scout count SHALL come from an optional `scout` block in the roster (`providers.<name>.{cap,model,credits}`, `max_scouts`, `max_credits`, `default_count`). The preview SHALL warn when a credit-billed provider (Copilot) carries scouts but has no `credits` value, because the estimate leaves it out.
 
 #### Scenario: Credits are not recorded for a provider
 - **WHEN** Copilot carries scouts and the roster scout block has no `providers.copilot.credits`
@@ -56,7 +59,7 @@ The engine SHALL dedupe findings by normalized domain and name in code, without 
 - **THEN** the table has one row for it, with a count of two
 
 ### Requirement: Rows are verified and never silently dropped
-The verifier SHALL fetch the evidence of every row found once and of a random sample of the rest, and SHALL keep every row. A row whose evidence loaded and names the entity with some of its claim SHALL be `verified`. A row whose evidence pages loaded but do not back it SHALL be `unsupported`. A row whose evidence could not be fetched at all SHALL be `unreachable`, which is not evidence against it (a blocked site, or a page that renders with JavaScript). A row not looked at SHALL stay `unchecked`. The engine SHALL print how many rows hold each status.
+The verifier SHALL fetch the evidence of every row found once and of a random sample of the rest, and SHALL keep every row. A row whose evidence loaded and names the entity with some of its claim SHALL be `verified`. A row whose evidence pages loaded but do not back it SHALL be `unsupported`.
 
 #### Scenario: A hallucinated source
 - **WHEN** a row's evidence page loads and does not mention the entity
@@ -65,6 +68,18 @@ The verifier SHALL fetch the evidence of every row found once and of a random sa
 #### Scenario: A page that cannot be fetched
 - **WHEN** every evidence URL of a row fails to fetch
 - **THEN** the row stays in the table marked `unreachable`, apart from `unsupported`
+
+#### Scenario: Evidence that could not be fetched at all
+- **WHEN** a row's evidence could not be fetched at all
+- **THEN** the row SHALL be `unreachable`, which is not evidence against it (a blocked site, or a page that renders with JavaScript)
+
+#### Scenario: A row not looked at
+- **WHEN** a row was not looked at
+- **THEN** it SHALL stay `unchecked`
+
+#### Scenario: Status counts
+- **WHEN** the rows have been verified
+- **THEN** the engine SHALL print how many rows hold each status
 
 ### Requirement: Scouts of a public question see nothing of the operator's orgs
 For a question that names no org content, a scout's prompt SHALL hold only the question and its angle. For a question about an org's repo, the engine SHALL first reduce the repo to a neutral description, with no code, names or secrets, on a provider approved for that org's content, and scouts SHALL see only that description. Secret-class content SHALL never enter a scout's prompt.

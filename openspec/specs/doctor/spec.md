@@ -312,11 +312,6 @@ area:
   - a session opened for mail has been idle for more than a day, with the
     close command as the fix
   - a session for mail could not be opened, with the refusal
-- **green:** no mailbox yet, or a readable one with nothing overdue,
-  giving the count of open threads
-
-The check SHALL NOT mark a message read or delivered, and SHALL NOT close a
-session.
 
 #### Scenario: Overdue thread
 - **WHEN** thread `t-4` is open past its deadline
@@ -332,6 +327,15 @@ session.
   opened for mail and has been idle for 30 hours
 - **THEN** the mailbox area is amber, names the session, and gives
   `bin/spawn.py close <id>` as the fix, which is not run
+
+#### Scenario: Nothing overdue
+- **WHEN** there is no mailbox yet, or a readable one with nothing overdue
+- **THEN** the mailbox area is **green**, giving the count of open threads
+
+#### Scenario: The check changes nothing
+- **WHEN** the check runs
+- **THEN** it SHALL NOT mark a message read or delivered, and SHALL NOT close
+  a session
 
 ### Requirement: The passive check covers write grants
 `doctor.py` SHALL check every write grant, at no model cost, in a `grants`

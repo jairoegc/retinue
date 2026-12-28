@@ -128,7 +128,7 @@ Copilot, Codex, then the Claude subscription. A task SHALL go to the first
 provider, in its agent's own list if it has one, that is allowed for its
 class and org, approved, available and inside budget, and skip the rest. A
 provider is available when it has no health URL or its health URL answers.
-A Copilot seat approved for one org SHALL NOT serve another org's task. If
+If
 none qualifies the task SHALL be blocked and reported to the operator.
 
 #### Scenario: Cheapest allowed provider first
@@ -151,13 +151,16 @@ none qualifies the task SHALL be blocked and reported to the operator.
 - **WHEN** the same `acme` task finds the subscription unavailable or out of budget
 - **THEN** it runs on Acme's own Copilot seat if allowed, otherwise on the local model when it serves the tier, the CTO's approval of it is recorded and it is up, and never on DeepSeek or Codex
 
-#### Scenario: Seat of another org
-- **WHEN** an `acme` task reaches the Copilot step
-- **THEN** it does not use the operator's personal Copilot seat
-
 #### Scenario: Nothing qualifies
 - **WHEN** no provider in the order is allowed and available for the task
 - **THEN** the task is blocked and the operator is told its class and org
+
+### Requirement: A Copilot seat serves only its org
+A Copilot seat approved for one org SHALL NOT serve another org's task.
+
+#### Scenario: Seat of another org
+- **WHEN** an `acme` task reaches the Copilot step
+- **THEN** it does not use the operator's personal Copilot seat
 
 ### Requirement: The roster's provider records follow the policy
 The roster SHALL record each provider's approvals per org with known data

@@ -44,13 +44,8 @@ dev task, escalation), the verdict, the job, task or thread id, the agent id
 and a link to the session. Free text from a model SHALL be included only
 when the instance approves that channel for the content's org and data class,
 with the same shape as provider approvals. Secret-class content SHALL never be
-included. An approvals entry under `*` SHALL cover every org without its own
-entry, and a named entry SHALL win over it. Bodies SHALL be plain text, at
-most 300 characters, without attachments.
-
-#### Scenario: An org added later
-- **WHEN** a new org is added to the instance after `*` was approved for ntfy
-- **THEN** its notifications carry the body without another approvals edit
+included. Bodies SHALL be plain text, at most 300 characters, without
+attachments.
 
 #### Scenario: Work-org escalation
 - **WHEN** `integrations-sensors@acme` escalates and no channel is
@@ -63,6 +58,14 @@ most 300 characters, without attachments.
   approved for the `agents` org's `personal` class
 - **THEN** the notification includes the routine's first line, cut to the
   body limit
+
+### Requirement: An approvals entry under `*` covers the other orgs
+An approvals entry under `*` SHALL cover every org without its own entry, and
+a named entry SHALL win over it.
+
+#### Scenario: An org added later
+- **WHEN** a new org is added to the instance after `*` was approved for ntfy
+- **THEN** its notifications carry the body without another approvals edit
 
 ### Requirement: Credentials never enter a session
 Channel credentials (SMTP password, ntfy token, Home Assistant webhook id)

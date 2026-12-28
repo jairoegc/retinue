@@ -9,11 +9,7 @@ ones, so no engine code compares a role to a literal name.
 ### Requirement: Roles live in a catalog
 The engine SHALL ship standard roles as `roles/<role>/role.json`, with
 optional `role.md` and `template/`. An instance MAY add custom roles in its
-own `roles/<role>/` folder. A recruited agent repo whose manifest has
-`role_md` SHALL define a role for that agent only, named after the
-manifest's `name`, with the flags the roster entry's `role_flags` copy
-gives (see agent-manifest). The engine SHALL NOT ship an `admin` role: the
-admin agent repo carries it. Engine code SHALL read roles only through the
+own `roles/<role>/` folder. Engine code SHALL read roles only through the
 catalog loader, which resolves names in the order instance, engine; there
 is no packs source.
 
@@ -36,6 +32,12 @@ is no packs source.
 - **WHEN** `instance.json` still lists `packs`
 - **THEN** loading fails, saying packs are retired and that the role
   belongs in the agent repo's `agent.json`
+
+### Requirement: An agent repo may carry its own role
+A recruited agent repo whose manifest has `role_md` SHALL define a role for
+that agent only, named after the manifest's `name`, with the flags the roster
+entry's `role_flags` copy gives (see agent-manifest). The engine SHALL NOT
+ship an `admin` role: the admin agent repo carries it.
 
 #### Scenario: Role carried by the agent repo
 - **WHEN** the fleet repo's `agent.json` has `name` `fleet` and `role_md`

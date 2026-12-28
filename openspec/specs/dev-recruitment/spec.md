@@ -14,8 +14,7 @@ as a roster agent with id `<repo-name>@<org>`. When the repo holds a valid
 and its persona from the manifest's `persona` unless the cast has a card.
 Otherwise the agent SHALL have role `developer` and no persona, and SHALL
 act as the senior developer and owner of that repo, within its company's
-context. An invalid manifest SHALL refuse recruitment, naming the error;
-it SHALL NOT fall back to `developer`.
+context.
 
 #### Scenario: Recruit a company dev repo
 - **WHEN** the operator asks to recruit `~/repo/<org>/<repo>` and the repo
@@ -37,6 +36,11 @@ it SHALL NOT fall back to `developer`.
 #### Scenario: Path outside the repo root
 - **WHEN** the path is outside the repo root or isn't a git repo
 - **THEN** recruitment is refused and nothing is written
+
+#### Scenario: Invalid manifest
+- **WHEN** the repo's `agent.json` is invalid
+- **THEN** recruitment SHALL be refused, naming the error; it SHALL NOT fall
+  back to `developer`
 
 ### Requirement: Recruiting writes only the gate into the repo
 Recruitment SHALL write into the recruited repo only the gate's hooks,

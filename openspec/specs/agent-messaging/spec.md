@@ -43,9 +43,8 @@ A message SHALL be addressed to an agent, named in any form `agent-addressing`
 accepts: a roster agent, or the implicit agent of a repo under an org folder.
 The recipient SHALL be in the same org as the sender, with three exceptions:
 any agent MAY post an `escalation` or `blocker` to the orchestrator; an answer
-MAY go back to whoever asked; and the orchestrator MAY post to any agent. A
-post to an unknown agent, to an agent of another org, or to the sender itself
-SHALL be refused with the reason. There SHALL be no broadcast.
+MAY go back to whoever asked; and the orchestrator MAY post to any agent.
+There SHALL be no broadcast.
 
 #### Scenario: Cross-org post
 - **WHEN** an Acme agent posts to a Globex agent
@@ -63,6 +62,11 @@ SHALL be refused with the reason. There SHALL be no broadcast.
 - **WHEN** planner@acme posts a question to `shared-utils`, a repo under
   the Acme folder that the roster does not list
 - **THEN** it is stored for `shared-utils@acme`
+
+#### Scenario: Refused post
+- **WHEN** a post is to an unknown agent, to an agent of another org, or to
+  the sender itself
+- **THEN** it SHALL be refused with the reason
 
 ### Requirement: A thread belongs to the recipient's org
 A new thread SHALL be filed under the recipient's org and carry that org's
@@ -109,9 +113,7 @@ An `accept` session SHALL get the count as in `hold` and, for each message,
 a turn of its own, never interrupting a turn in progress. A queued turn
 cannot be withdrawn, so a busy session SHALL NOT be woken: the wake SHALL
 wait for a delivery tick that finds the session idle, and SHALL go only for
-messages still unread then. No wake SHALL be spent while it waits. The
-turn's text SHALL carry the message id, sender, kind and thread, say an
-agent wrote it, and have its approve and `inbox <mode>` lines defused.
+messages still unread then. No wake SHALL be spent while it waits.
 
 #### Scenario: Busy recipient in accept
 - **WHEN** a message reaches an `accept` session that is mid-turn
@@ -123,14 +125,18 @@ agent wrote it, and have its approve and `inbox <mode>` lines defused.
   turn reads it (`retinue_await` or `retinue_inbox`) before it ends
 - **THEN** no turn is started for that message afterwards
 
+#### Scenario: The queued turn is labelled
+- **WHEN** a message's turn is queued
+- **THEN** the turn's text SHALL carry the message id, sender, kind and
+  thread, say an agent wrote it, and have its approve and `inbox <mode>`
+  lines defused
+
 ### Requirement: Delivery across a recipient's sessions
 A `refuse` session SHALL be shown nothing. With several live sessions, the
 count SHALL show in each `hold` or `accept` session, and a wake SHALL go only
 to the most recently active `accept` session taking part in the message's
 thread: one that posted in it, or was spawned, opened or woken for it. When
-every live session refuses, the post SHALL be refused and the sender told. When
-the recipient has no live session, a session SHALL be opened for it (see "A
-recipient with no live session gets one").
+every live session refuses, the post SHALL be refused and the sender told.
 
 #### Scenario: Every session refuses
 - **WHEN** an agent posts to a recipient whose only live session is in
@@ -147,6 +153,11 @@ recipient with no live session gets one").
 - **WHEN** a message reaches an agent whose only live session is in `hold`
 - **THEN** that session shows the count, no turn starts, and no session is
   opened
+
+#### Scenario: No live session
+- **WHEN** the recipient has no live session
+- **THEN** a session SHALL be opened for it (see "A recipient with no live
+  session gets one")
 
 ### Requirement: A session posts, reads and waits through tools
 A session SHALL have tools to post a message (recipient, kind, text, and
@@ -223,10 +234,6 @@ orchestrator's inbox under the same delivery rules. It SHALL start a turn in the
 orchestrator session taking part in the thread, or else in its mail session.
 The orchestrator SHALL report each escalation to the operator,
 attributed to its sender, and SHALL NOT answer it on the operator's behalf.
-When the post is stored, the engine SHALL notify the operator at `alert`
-level for an escalation and `action` for a blocker, with the kind, the sender
-and the thread id, and no message text unless the sender's org approves the
-channel for that class.
 
 #### Scenario: A worker reports a blocker
 - **WHEN** a developer agent posts a blocker in a thread that an orchestrator
@@ -239,6 +246,13 @@ channel for that class.
   in `hold`
 - **THEN** no turn starts, the orchestrator's next step shows one unread
   blocker, and the operator still gets the notification
+
+#### Scenario: The operator is notified of the post
+- **WHEN** the post is stored
+- **THEN** the engine SHALL notify the operator at `alert` level for an
+  escalation and `action` for a blocker, with the kind, the sender and the
+  thread id, and no message text unless the sender's org approves the channel
+  for that class
 
 ### Requirement: Headless runs may post, and their posts are delivered like any other
 A delegated run or a scheduled routine SHALL be able to post an `answer`,
@@ -293,17 +307,20 @@ session for it on the server: in the recipient's folder, with its own rules,
 login and model, gated as any session. The title SHALL be `<agent>: mail
 t-<thread>`, or `from <sender>: mail t-<thread>` for the orchestrator. Its first
 turn SHALL be the message, labelled as for a wake. The engine SHALL record it
-as an opened session. It SHALL count as one of the thread's wakes. It SHALL
-pass the same provider-policy and budget checks as a spawn, and when they
-refuse, the message SHALL stay unread and the refusal SHALL be in the thread's
-log. The engine SHALL open at most one session per recipient for a burst of
-messages: messages that arrive while it is open are delivered to it.
+as an opened session.
 
 #### Scenario: Question to an agent with no session
 - **WHEN** planner@acme asks bridge-service@acme a question
   and no bridge-service session has been active in the last 12 hours
 - **THEN** a session `bridge-service@acme: mail t-N` opens in its
   repo, its first turn is the question, and the thread's wake count rises by one
+
+### Requirement: Opening a mail session is counted, checked and not repeated
+A session opened for mail SHALL count as one of the thread's wakes. It SHALL
+pass the same provider-policy and budget checks as a spawn, and when they
+refuse, the message SHALL stay unread and the refusal SHALL be in the thread's
+log. The engine SHALL open at most one session per recipient for a burst of
+messages: messages that arrive while it is open are delivered to it.
 
 #### Scenario: Budget refuses the open
 - **WHEN** the recipient's provider budget is exhausted
