@@ -76,7 +76,7 @@ first message carries a one-time mark that the plugin records.
 ### Results, 2026-12-28 (engine 0.1.8, OpenCode 2.6.7, outer box on)
 
 - 1.1: the front-end started the wrapper and a thread in each of two orgs
-  answered. Still to confirm: which Claude login each turn used.
+  answered, each on its own org's Claude login.
 - 1.3: with Full access the gate's card appeared; it offered approve, decline
   and cancel, nothing that widens to the workspace. A decline stopped the call.
 - 1.4, half: the front-end stopped the idle OpenCode, and a message typed
