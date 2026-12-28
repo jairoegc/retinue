@@ -10,8 +10,8 @@
 
 ## 2. Switch (operator; needs an engine release with 1.4)
 
-- [ ] 2.1 Stop the server and copy `~/.local/share/opencode` and the server account
-- [ ] 2.2 `opencode.bin` in `instance.json`, `~/.local/bin/opencode`, `oc_service.py install`, restart
+- [x] 2.1 Stop the server and copy `~/.local/share/opencode` and the server account
+- [x] 2.2 `opencode.bin` in `instance.json`, `~/.local/bin/opencode`, `oc_service.py install`, restart
 - [ ] 2.3 One real turn on each Claude account; T3 up to date and using 2.6.7
 - [ ] 2.4 Pair the web clients again
 
