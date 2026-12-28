@@ -19,11 +19,13 @@ Usage (by OpenCode):
     session_shell.py -c <command>
 """
 
+import hashlib
 import json
 import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import gate_policy
@@ -37,6 +39,9 @@ import state_paths
 SHELL = "/bin/bash"
 REFUSED_EXIT = 126
 RECORDS_DIR = "session-boxes"
+# Written by the gate when the operator releases a command; taken here, once.
+RELEASED_DIR = "released-commands"
+RELEASE_SECONDS = 300
 # A session's temporary folder, seen at the same path by its file tools and
 # as /tmp by its commands.
 TMP_ROOT = Path("/tmp/opencode")
@@ -67,6 +72,18 @@ def session_folder(loaded, session_id: str) -> Path:
         return Path(record["folder"]).resolve()
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise Refused(f"unknown session {session_id}: no box record") from exc
+
+
+def take_release(loaded, session_id: str, command_text: str) -> bool:
+    """True when the operator released this exact command; the note is spent."""
+    name = hashlib.sha256(f"{session_id}\0{command_text}".encode()).hexdigest()
+    note = state_paths.state_root(loaded.home) / RELEASED_DIR / name
+    try:
+        written = note.stat().st_mtime
+        note.unlink()
+    except OSError:
+        return False
+    return time.time() - written <= RELEASE_SECONDS
 
 
 def git_common_dir(folder: Path) -> Path | None:
@@ -101,6 +118,7 @@ def plan(
     cwd: Path,
     session_id: str | None = None,
     scan: bool = True,
+    approved: bool = False,
 ) -> sandbox.SessionBox | None:
     """The box for a session in `folder`, None when its org is not boxed."""
     orchestrator = loaded.roster["agents"].get(loaded.orchestrator["id"], {})
@@ -157,6 +175,7 @@ def plan(
         ],
         cwd=cwd,
         tmp=session_tmp(session_id) if session_id else None,
+        approved=approved,
     )
 
 
@@ -172,7 +191,9 @@ def command(argv: list[str], session_id: str, cwd: Path) -> list[str]:
         if not boxed_orgs(loaded):
             return plain
         folder = session_folder(loaded, session_id)
-        box = plan(loaded, folder, cwd, session_id)
+        text = argv[-1] if len(argv) > 1 and argv[-2] == "-c" else None
+        approved = text is not None and take_release(loaded, session_id, text)
+        box = plan(loaded, folder, cwd, session_id, approved=approved)
         if box is None:
             return plain
         reason = sandbox.available()

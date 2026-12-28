@@ -165,3 +165,17 @@ hostile or was written by one.
 - Local MCP servers of a repo still run. The doctor (`repo-config`) names the
   ones not in `local_mcp`; a boxed session cannot edit an existing config.
   A command can still create a new one: the doctor reports it.
+
+## Built in 2.5 (gate 0.3.6)
+
+- The gate writes `released-commands/<sha256(session, command)>` when an
+  approval is consumed for a shell command; the wrapper takes it, once, within
+  5 minutes. The shell receives the command byte for byte (measured).
+- A command inside a Code Mode payload that was approved as a whole leaves no
+  note: it runs without logins.
+
+## Open: reads that need a login
+
+Every remote is HTTPS with git's stored credential, hidden in the box, and a
+`fetch` or `pull` raises no card. In a boxed session they fail on a private
+repository until this is decided (before 3.4).

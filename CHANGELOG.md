@@ -16,6 +16,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **An approved command gets its logins in the box (EST-11 2.5), with gate
+  0.3.6.** The gate leaves a one-use note for the exact text in that session.
 - **The session box (EST-11), off until `services.gate.session_sandbox` lists
   an org.** Shell commands run in their org's bubblewrap box, file tools are
   checked by path, and the server runs in an outer box.
