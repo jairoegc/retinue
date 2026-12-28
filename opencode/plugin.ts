@@ -20,6 +20,7 @@ import { personaContextHook } from "./persona"
 import { NAME, PLUGIN } from "./product"
 import { BOX_ENV, pythonGuard, registerSessionBox } from "./session_box"
 import { sessionContextHook } from "./session_context"
+import { pythonReport, registerSessionRegistry } from "./session_registry"
 import { registerSpawn } from "./spawn"
 
 export type RetinueSetupContext = {
@@ -47,10 +48,18 @@ export async function setupRetinue(
   } catch (err) {
     console.error(`${PLUGIN}: persona hook not registered, ${(err as Error).message}`)
   }
+  let notePrompt: (i: any) => void = () => {}
+  try {
+    notePrompt = await registerSessionRegistry(ctx as any, pythonReport(engineDir))
+  } catch (err) {
+    console.error(`${PLUGIN}: session registry not registered, ${(err as Error).message}`)
+  }
   let mailbox: MailboxHandle | null = null
   const modes = modeDeps(ctx as any, engineDir)
   try {
     await ctx.session.hook("prompt", async (i) => {
+      // Before the agent check: a front-end's first message is an agent's.
+      notePrompt(i)
       // A summoned session's first message, or a mailbox wake, is an agent's:
       // never a mode change.
       if (isAgentPrompt(i.sessionID)) return

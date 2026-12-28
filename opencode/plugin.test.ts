@@ -17,6 +17,7 @@ import { asAgentPrompt, isAgentPrompt } from "./agent_text"
 import entry from "./entry"
 import { HANDLE_KEY, linkGate } from "./gate_link"
 import { setupRetinue } from "./plugin"
+import { PLUGIN } from "./product"
 
 const tmp = mkdtempSync(join(tmpdir(), "retinue-plugin-test-"))
 process.env.HOME = tmp
@@ -104,6 +105,9 @@ test("linking binds the agent-prompt marks to the gate's", async () => {
   })
   expect(isAgentPrompt("s9")).toBe(false)
 })
+
+// A boxed session's shell inherits the variable that turns the box on.
+delete process.env[`${PLUGIN.toUpperCase()}_SESSION_BOX`]
 
 // --[ 2. setup ]---------------------------------------------------------------
 
