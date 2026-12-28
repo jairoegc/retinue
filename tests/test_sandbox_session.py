@@ -174,3 +174,13 @@ def test_a_box_that_would_leak_is_refused(world, change):
 def test_state_is_readable_when_nothing_hides_it(world):
     # Control: the "stays out" tests above are not passing vacuously.
     assert "STATE" in run(world, f"cat {world}/state/records", hidden=[])
+
+
+@needs_bwrap
+def test_a_repos_opencode_config_is_read_only(world):
+    config = world / "repo/a/app/opencode.json"
+    config.write_text("{}")
+
+    out = run(world, "echo x > opencode.json || echo REFUSED")
+
+    assert "REFUSED" in out and config.read_text() == "{}"

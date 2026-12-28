@@ -11,7 +11,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 - **A repo's own config could switch the gate off.** `{"plugins":
   ["-retinue-gate", "-retinue"]}` in a repo's `opencode.json` ran its
   sessions ungated (measured on 2.6.7). The engine now repeats its plugins in
-  `OPENCODE_CONFIG_CONTENT`, which outranks any repo.
+  `OPENCODE_CONFIG_CONTENT`, which outranks any repo. No other plugin a repo
+  declares loads either, and the doctor names its local MCP servers.
 
 ### Added
 

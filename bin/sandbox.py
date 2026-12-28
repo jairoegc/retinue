@@ -172,8 +172,11 @@ class SessionBox:
     hidden_files: tuple[Path, ...]
     cwd: Path
     tmp: Path | None = None
+    frozen: tuple[Path, ...] = ()
 
 
+# A repo's OpenCode config can run a local MCP server: commands only read it.
+REPO_CONFIG = ("opencode.json", "opencode.jsonc", ".opencode")
 # What other orgs' work leaves in the home: transcripts, memory, history.
 PRIVATE_DIRS = (".engram", ".codex")
 PRIVATE_FILES = (".bash_history", ".zsh_history", ".python_history")
@@ -268,6 +271,9 @@ def session_box(
         hidden_files=(*files, *_unique(secrets)),
         cwd=here,
         tmp=tmp,
+        frozen=tuple(
+            f / name for f in writable for name in REPO_CONFIG if (f / name).exists()
+        ),
     )
 
 
@@ -285,6 +291,8 @@ def session_argv(box: SessionBox) -> list[str]:
             if not path.exists():
                 raise ValueError(f"folder {path} does not exist")
             argv += [flag, str(path), str(path)]
+    for path in box.frozen:
+        argv += ["--ro-bind", str(path), str(path)]
     for folder in box.hidden_dirs:
         if folder.is_dir():
             argv += ["--tmpfs", str(folder)]

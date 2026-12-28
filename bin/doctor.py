@@ -85,6 +85,7 @@ from doctor_checks.providers import (
     model_matrix_results,
     stale_price_results,
 )
+from doctor_checks.repo_config import check_repo_config
 from doctor_checks.schedule import check_devtasks, check_schedule
 from doctor_checks.skills import check_skills
 from doctor_checks.specs import check_specs, persona_names
@@ -194,6 +195,7 @@ CHECKS = {
     "knowledge": check_knowledge,
     "specs": check_specs,
     "flow": check_flow,
+    "repo-config": check_repo_config,
 }
 
 

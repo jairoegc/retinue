@@ -70,6 +70,8 @@ def test_the_sessions_own_paths_pass(boxed, tool, args):
         ("glob", {"pattern": "{w}/repos/personal/**"}),
         ("read", {"path": ".env"}),
         ("write", {"path": "key.pem"}),
+        ("write", {"path": "opencode.json"}),
+        ("edit", {"path": ".opencode/opencode.jsonc"}),
         ("read", {"path": "/tmp/somebody-elses"}),
         ("patch", {"patchText": "*** Add File: {w}/repos/personal/app/x\n+1"}),
         ("opencode_session_move", {"directory": "{w}/repos/personal/app"}),

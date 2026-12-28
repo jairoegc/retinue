@@ -51,8 +51,13 @@ def claude_env(
     return env
 
 
+# Every plugin off, OpenCode's own back on: then only the engine's are added,
+# so a repo's plugins (listed or in .opencode/plugins) never load.
+ONLY = ("-*", "opencode.*")
+
+
 def pinned_plugins(config_file: Path) -> dict[str, str]:
-    """Repeat the config's plugins where no repo can drop them.
+    """Make the config's plugins the only ones, where no repo can change it.
 
     A repo's own opencode.json may remove a plugin by id ("-retinue-gate"),
     which would run its sessions ungated; OPENCODE_CONFIG_CONTENT outranks
@@ -64,7 +69,7 @@ def pinned_plugins(config_file: Path) -> dict[str, str]:
         return {}
     if not plugins:
         return {}
-    return {"OPENCODE_CONFIG_CONTENT": json.dumps({"plugins": plugins})}
+    return {"OPENCODE_CONFIG_CONTENT": json.dumps({"plugins": [*ONLY, *plugins]})}
 
 
 def opencode_env(

@@ -97,6 +97,8 @@ def refusal(box: sandbox.SessionBox, use: str, path: Path) -> str | None:
     if use == "enter":
         inside = _inside_any(path, (*box.visible, *box.writable))
         return None if inside else "a session stays in its own org"
+    if use == "write" and set(path.parts) & set(sandbox.REPO_CONFIG):
+        return "a repo's OpenCode config is the operator's to edit"
     if _inside_any(path, box.writable) or (box.tmp and _inside_any(path, [box.tmp])):
         hidden = path.is_file() and path in box.hidden_files
         secret = hidden or sandbox.SECRET_FILE_RE.match(path.name)

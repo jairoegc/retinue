@@ -154,3 +154,14 @@ process, and a local MCP server it declares runs as its own process. Neither
 asks for a card, and neither is inside a box. Until this is closed, the box
 separates orgs from an agent's tool calls, not from a repo whose config is
 hostile or was written by one.
+
+## Repo config, closed in part (2026-12-28, operator agreed)
+
+- Plugins: the engine's env lists `-*`, `opencode.*`, then its own, so a
+  repo's plugins never load. Real turns on the subscription still work, and
+  the org's MCP servers still load.
+- Disabling project config (`OPENCODE_DISABLE_PROJECT_CONFIG`) closes all of
+  it and was rejected: it also drops the org's MCP servers.
+- Local MCP servers of a repo still run. The doctor (`repo-config`) names the
+  ones not in `local_mcp`; a boxed session cannot edit an existing config.
+  A command can still create a new one: the doctor reports it.
