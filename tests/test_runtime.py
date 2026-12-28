@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 import delegate
+import instance
 import ledger
 import pytest
 import runtime
@@ -87,7 +88,9 @@ def test_no_engine_module_resolves_the_opencode_binary_itself():
 
 def test_runtime_imports_without_the_delegation_or_session_commands():
     code = (
-        "import sys; sys.path.insert(0, '.'); import runtime; "
+        "import pathlib, sys; sys.path.insert(0, '.'); import instance; "
+        f"instance.POINTER = pathlib.Path({str(instance.POINTER)!r}); "
+        "import runtime; "
         "assert 'delegate' not in sys.modules, 'delegate'; "
         "assert 'spawn' not in sys.modules, 'spawn'"
     )
