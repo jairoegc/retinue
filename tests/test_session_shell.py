@@ -128,7 +128,9 @@ def test_a_boxed_command_does_not_inherit_the_servers_login():
     env |= {"XDG_CONFIG_HOME": f"{accounts}/server/config", "XDG_RUNTIME_DIR": "/r"}
     env |= {"PATH": "/bin", "OPENCODE_CONFIG": "c"}
 
-    assert shell.boxed_env(env) == {"XDG_RUNTIME_DIR": "/r", "PATH": "/bin"}
+    env |= {"XDG_SESSION_TYPE": "tty", "WSL_INTEROP": "/run/WSL/1"}
+
+    assert shell.boxed_env(env) == {"XDG_SESSION_TYPE": "tty", "PATH": "/bin"}
 
 
 @needs_bwrap

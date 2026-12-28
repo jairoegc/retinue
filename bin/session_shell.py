@@ -208,7 +208,7 @@ def boxed_env(env: dict) -> dict:
     """What a boxed command inherits: not the server's login, not the
     account's XDG folders, which the box hides."""
     drop = {*run_env.OPENCODE_SERVER_VARS, "OPENCODE_CONFIG"}
-    drop.add("OPENCODE_CONFIG_CONTENT")
+    drop |= {"OPENCODE_CONFIG_CONTENT", *sandbox.ESCAPE_ENV}
     accounts = str(gate_policy.OPENCODE_ACCOUNTS_DIR)
     drop |= {
         k for k, v in env.items() if k.startswith("XDG_") and v.startswith(accounts)

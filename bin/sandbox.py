@@ -77,7 +77,7 @@ def sandbox_argv(mounts: Mounts) -> list[str]:
             folder other than one listed in `reopen`.
     """
     argv = [BWRAP, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]
-    argv += ["--tmpfs", "/tmp"]
+    argv += ["--tmpfs", "/tmp", *closed_doors()]
     for folder in mounts.hidden_dirs:
         if folder.is_dir():
             argv += ["--tmpfs", str(folder)]
@@ -97,6 +97,32 @@ def sandbox_argv(mounts: Mounts) -> list[str]:
             raise ValueError(f"writable folder {folder} would expose {blocked[0]}")
         argv += ["--bind", str(folder), str(folder)]
     return argv + ["--unshare-pid", "--die-with-parent", "--new-session", "--"]
+
+
+# A read-only root still lets a command connect to a socket, and whatever
+# answers runs outside the box: the user's systemd, the Docker daemon (both
+# under /run), and on WSL the Windows interop and drives (/run, /mnt).
+ESCAPE_DIRS = (Path("/run"), Path("/mnt"))
+# Variables that point a program at one of those doors.
+ESCAPE_ENV = (
+    "DBUS_SESSION_BUS_ADDRESS",
+    "XDG_RUNTIME_DIR",
+    "DOCKER_HOST",
+    "SSH_AUTH_SOCK",
+    "WSL_INTEROP",
+)
+
+
+def closed_doors(resolv: Path = Path("/etc/resolv.conf")) -> list[str]:
+    """bwrap arguments that close ESCAPE_DIRS, keeping name resolution."""
+    argv: list[str] = []
+    for folder in ESCAPE_DIRS:
+        if folder.is_dir():
+            argv += ["--tmpfs", str(folder)]
+    target = resolv.resolve()
+    if target.is_file() and any(d in target.parents for d in ESCAPE_DIRS):
+        argv += ["--ro-bind", str(target), str(target)]
+    return argv
 
 
 def _unique(paths: Iterable[Path]) -> list[Path]:
@@ -285,7 +311,7 @@ def session_argv(box: SessionBox) -> list[str]:
     """
     argv = [BWRAP, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]
     argv += ["--bind", str(box.tmp), "/tmp"] if box.tmp else ["--tmpfs", "/tmp"]
-    argv += ["--tmpfs", str(box.repo_root)]
+    argv += [*closed_doors(), "--tmpfs", str(box.repo_root)]
     for flag, paths in (("--ro-bind", box.visible), ("--bind", box.writable)):
         for path in paths:
             if not path.exists():

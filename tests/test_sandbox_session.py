@@ -184,3 +184,24 @@ def test_a_repos_opencode_config_is_read_only(world):
     out = run(world, "echo x > opencode.json || echo REFUSED")
 
     assert "REFUSED" in out and config.read_text() == "{}"
+
+
+@needs_bwrap
+def test_the_doors_out_of_the_box_are_shut(world):
+    out = run(world, "ls -A /run /mnt; test -S /var/run/docker.sock && echo DOCKER")
+
+    assert out.split() == ["/mnt:", "/run:"]
+
+
+def test_name_resolution_survives_a_resolver_file_under_a_shut_folder(tmp_path):
+    real = tmp_path / "shut/resolv.conf"
+    real.parent.mkdir()
+    real.write_text("nameserver 1.1.1.1")
+    link = tmp_path / "resolv.conf"
+    link.symlink_to(real)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(s, "ESCAPE_DIRS", (tmp_path / "shut",))
+        argv = s.closed_doors(link)
+
+    assert argv[-3:] == ["--ro-bind", str(real), str(real)]
