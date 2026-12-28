@@ -17,7 +17,7 @@ THEIRS = front.FRONT_END_PREFIXES[0]
 def binary(folder: Path, says: str) -> Path:
     path = folder / "2.0.0/bin/opencode"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"#!/bin/sh\necho {says}\n")
+    path.write_text(f"#!/bin/sh\necho opencode v{says}\n")
     path.chmod(0o755)
     return path
 

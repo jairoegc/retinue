@@ -55,7 +55,9 @@ def pinned_binary(loaded) -> str:
         timeout=VERSION_SECONDS,
         check=False,
     )
-    found = done.stdout.strip().removeprefix("v")
+    # Prints "opencode v2.6.7".
+    words = done.stdout.split()
+    found = words[-1].removeprefix("v") if words else ""
     if done.returncode != 0 or found != pinned:
         raise Refused(
             f"pinned OpenCode is {pinned}, {binary} says {found or 'nothing'}"
