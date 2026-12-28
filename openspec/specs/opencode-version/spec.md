@@ -1,7 +1,8 @@
 # opencode-version Specification
 
 ## Purpose
-TBD - created by archiving change est-29-opencode-2-6. Update Purpose after archive.
+Which OpenCode behaviour the engine relies on at its pinned version, so that a
+new version cannot open a path around the gate unnoticed.
 
 ## Requirements
 
