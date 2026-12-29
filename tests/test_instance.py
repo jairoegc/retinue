@@ -611,6 +611,24 @@ def test_a_pack_placeholder_in_the_roster_names_the_agent(copy, tool):
         instance.load(copy)
 
 
+def test_a_box_leaves_out_an_agent_whose_repo_it_hides(copy, monkeypatch):
+    add_agent(copy, "scan@acme", {"role": "scanner", "home": "~/s", "org": "acme"})
+    monkeypatch.setenv(instance.product.env("SESSION_BOX"), "1")
+
+    loaded = instance.load(copy)
+
+    assert "scan@acme" not in loaded.roster["agents"]
+    assert "scan@acme" in loaded.dropped_agents
+
+
+def test_a_box_still_refuses_an_unknown_role_in_a_visible_repo(copy, monkeypatch):
+    add_agent(copy, "scan@acme", {"role": "scanner", "home": str(copy), "org": "acme"})
+    monkeypatch.setenv(instance.product.env("SESSION_BOX"), "1")
+
+    with pytest.raises(instance.InstanceError, match="scan@acme.*Valid"):
+        instance.load(copy)
+
+
 def test_an_unknown_role_is_refused_with_the_valid_ones(copy):
     add_agent(copy, "scan@acme", {"role": "scanner", "home": "~/s", "org": "acme"})
     with pytest.raises(instance.InstanceError, match="scan@acme.*Valid"):

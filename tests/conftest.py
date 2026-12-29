@@ -54,6 +54,12 @@ def _no_real_gate_policy(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def _not_in_a_box(monkeypatch):
+    # Run from a boxed session, the loader would relax for hidden repos.
+    monkeypatch.delenv("RETINUE_SESSION_BOX", raising=False)
+
+
+@pytest.fixture(autouse=True)
 def _no_real_probe_records(monkeypatch, tmp_path):
     # The OpenCode canary records its result for gate status; no test may
     # write the operator's record. Appended: bin/ wins a name clash.

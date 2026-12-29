@@ -484,6 +484,13 @@ def build_roster(
         dropped[agent_id] = why
 
     manifests = read_manifests(roster, catalog, leave_out if lenient else None)
+    # A session's box hides other orgs' repos, and with them the roles those
+    # repos carry. Such an agent can't run from there anyway.
+    if os.environ.get(product.env("SESSION_BOX")):
+        for agent_id, agent in list(roster["agents"].items()):
+            home = _home_of(agent)
+            if agent.get("role") not in catalog and home and not home.is_dir():
+                leave_out(agent_id, "its repo is hidden from this session's box")
     roster = validate_roles(roster, catalog)
     roster = merge_role_defaults(roster, catalog, manifests)
     roster = expand_toolsets(roster)

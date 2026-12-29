@@ -34,6 +34,8 @@ versions follow [Semantic Versioning](https://semver.org/).
   On, the engine lists, opens and closes sessions from their records, the
   plugin only shows mail counts, the host delivers, and the doctor checks the
   wrapper instead of the server unit.
+- **Engine commands work from a boxed session** (EST-11): an agent whose repo
+  the box hides no longer refuses the whole instance.
 - **A boxed org reads GitHub with its own read-only token** (`bin/box_token.py
   set|check <org>`), and the doctor area `session-box` checks that the box
   holds.
