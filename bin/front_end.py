@@ -25,6 +25,7 @@
 
 import json
 import logging
+import secrets
 import shutil
 import subprocess
 import time
@@ -375,6 +376,79 @@ def open_session(
     if isinstance(got, str):
         return direct(got)
     return got
+
+
+# --[ 5. the same, with no server of our own (est-6) ]--------------------------
+#
+# The front-end runs OpenCode, so a session is found by the mark its first
+# message carries, in the records the plugin writes. No fallback: a failure is
+# the caller's to report.
+
+RECORD_WAIT_SECONDS = 60
+
+
+def open_managed(
+    loaded,
+    cwd: Path,
+    name: str,
+    model: str,
+    text: str,
+    instructions: str | None = None,
+    t3: "T3Code | None" = None,
+    wait_seconds: float = RECORD_WAIT_SECONDS,
+) -> Opened:
+    """Open a session as a thread.
+
+    Raises:
+        RuntimeError: the front-end can't open, or the thread started and no
+            record of its session appeared (it may still be running).
+    """
+    import session_records
+
+    t3 = t3 or T3Code.installed(loaded.home)
+    unhealthy = t3.health()
+    if unhealthy:
+        raise RuntimeError(unhealthy)
+    mark = secrets.token_hex(8)
+    body = f"{session_records.mark_line(mark)}\n{first_message(text, instructions)}"
+    try:
+        thread, session_id = t3.start(cwd, name, model, body)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        raise RuntimeError(f"thread start failed: {exc}") from exc
+    deadline = time.time() + wait_seconds
+    while session_id is None:
+        session_id = session_records.session_of_mark(loaded, mark)
+        if session_id is None:
+            if time.time() >= deadline:
+                raise RuntimeError(
+                    f"thread {thread} started but left no session record"
+                )
+            time.sleep(0.5)
+    bind(session_id, thread)
+    return Opened(session_id, T3CODE, thread)
+
+
+def send_managed(session_id: str, text: str, t3: "T3Code") -> None:
+    """Give a session its next turn.
+
+    Raises:
+        RuntimeError: no thread is known for it, or the front-end refused.
+    """
+    thread = thread_of(session_id)
+    if thread is None:
+        raise RuntimeError(f"no thread is known for {session_id}")
+    try:
+        t3.send(thread, text)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise RuntimeError(f"thread send failed: {exc}") from exc
+
+
+def close_managed(loaded, session_id: str) -> str | None:
+    """Drop a session from the engine's records; say what is left to do."""
+    import session_records
+
+    session_records.close(loaded, session_id)
+    return close_thread(session_id)
 
 
 def close_thread(session_id: str) -> str | None:

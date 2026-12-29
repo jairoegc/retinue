@@ -23,7 +23,6 @@ import argparse
 import json
 import logging
 import mailbox
-import secrets
 import subprocess
 import sys
 import time
@@ -37,7 +36,6 @@ import session_records
 logger = logging.getLogger("mail_deliver")
 
 SPAWN = Path(__file__).resolve().parent / "spawn.py"
-RECORD_WAIT_SECONDS = 60
 COMMAND_SECONDS = 60
 
 
@@ -78,21 +76,18 @@ def open_thread(loaded, t3, item: dict) -> tuple:
         return None, str(plan.get("reason") or "the plan was refused")
     name = plan.get("name") or f"{item['agent']}: mail t-{item['thread']}"
     folder = plan.get("directory") or item["home"]
-    mark = secrets.token_hex(8)
-    text = f"{session_records.mark_line(mark)}\n{mailbox.defuse(item['text'])}"
     try:
-        thread, session = t3.start(Path(folder), name, plan.get("model") or "", text)
-    except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as exc:
-        return None, f"thread start failed: {exc}"
-    deadline = time.time() + RECORD_WAIT_SECONDS
-    while session is None:
-        session = session_records.session_of_mark(loaded, mark)
-        if session is None:
-            if time.time() >= deadline:
-                # It may still run: opening again would run the task twice.
-                return None, f"thread {thread} started but left no session record"
-            time.sleep(0.5)
-    front_end.bind(session, thread)
+        opened = front_end.open_managed(
+            loaded,
+            Path(folder),
+            name,
+            plan.get("model") or "",
+            mailbox.defuse(item["text"]),
+            t3=t3,
+        )
+    except RuntimeError as exc:
+        return None, str(exc)
+    session = opened.session_id
     flags = [
         arg
         for key in ("provider", "model", "agent", "org")

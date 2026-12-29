@@ -28,6 +28,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 - **Mail delivered from the host** through the front-end's threads
   (`bin/mail_deliver.py`, EST-6 2.3), with its user units. Nothing installs
   them yet.
+- **Open, send and close with no server of ours** (`front_end.py`, EST-6 2.4),
+  beside today's path, which is unchanged.
 - **A boxed org reads GitHub with its own read-only token** (`bin/box_token.py
   set|check <org>`), and the doctor area `session-box` checks that the box
   holds.

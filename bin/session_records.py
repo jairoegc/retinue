@@ -56,6 +56,9 @@ def write(loaded, data: dict, now: float | None = None) -> None:
         raise ValueError("a record needs a session id and a folder")
     path = records_dir(loaded) / f"{session}.json"
     record = _read(path) or {"session": session}
+    # A new turn brings a closed session back; its last idle report does not.
+    if data.get("busy"):
+        record.pop("closed", None)
     record.update(
         folder=str(data["folder"]),
         title=str(data.get("title") or ""),
@@ -65,10 +68,24 @@ def write(loaded, data: dict, now: float | None = None) -> None:
     )
     if data.get("mark") and "mark" not in record:
         record["mark"] = str(data["mark"])
+    _save(path, record)
+
+
+def _save(path: Path, record: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     partial = path.with_suffix(f".{os.getpid()}")
     partial.write_text(json.dumps(record))
     partial.replace(path)
+
+
+def close(loaded, session: str) -> None:
+    """Leave a session out of the lists until it takes another turn."""
+    if not session_shell.SESSION_ID_RE.match(session):
+        raise ValueError("not a session id")
+    path = records_dir(loaded) / f"{session}.json"
+    record = _read(path)
+    if record:
+        _save(path, {**record, "closed": True})
 
 
 def _alive(pid: int) -> bool:
@@ -86,7 +103,7 @@ def _alive(pid: int) -> bool:
 def read_all(loaded) -> list:
     """Every record, newest first, with `busy` true only if still so."""
     found = [_read(p) for p in records_dir(loaded).glob("*.json")]
-    records = [r for r in found if r]
+    records = [r for r in found if r and not r.get("closed")]
     for record in records:
         record["busy"] = bool(record.get("busy")) and _alive(record.get("pid", 0))
     return sorted(records, key=lambda r: r.get("updated", 0), reverse=True)
