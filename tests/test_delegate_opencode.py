@@ -167,6 +167,15 @@ def test_opencode_routine_sets_retinue_routine_and_drops_inherited(env, monkeypa
     assert "inherited-routine" not in str(call["spec"].env_set)
 
 
+def test_a_run_from_an_org_that_shares_no_provider_is_refused(env, monkeypatch):
+    monkeypatch.setattr(delegate.INSTANCE, "org_of", lambda cwd: "other")
+
+    with pytest.raises(delegate.DelegationError, match="from org other"):
+        delegate.delegate("oc@acme", "hi")
+
+    assert env["opencode_calls"] == []
+
+
 def test_opencode_run_carries_its_summoner(env):
     delegate.delegate("oc@acme", "hi")
     (call,) = env["opencode_calls"]

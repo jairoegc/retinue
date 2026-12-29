@@ -84,6 +84,7 @@ from opencode_providers import price_of, provider_blocks
 from provider_health import with_health
 from provider_policy import (
     ProviderPolicyError,
+    crossing_refusal,
     opencode_provider_of,
     org_providers,
     refuse_if_violating,
@@ -597,7 +598,9 @@ def _run_opencode_agent(
     entries = ledger.read_months(LEDGER_PATH, now, now, tz)
 
     def check(provider: str, model: str) -> str | None:
-        return ledger.check_budget(roster, entries, provider, model, now, tz)
+        return crossing_refusal(
+            INSTANCE, roster, agent.get("org"), provider, Path.cwd()
+        ) or ledger.check_budget(roster, entries, provider, model, now, tz)
 
     check = with_health(roster, check)
 

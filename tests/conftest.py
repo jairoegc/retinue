@@ -54,6 +54,13 @@ def _no_real_gate_policy(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def _outside_every_org(monkeypatch, tmp_path_factory):
+    # The engine checkout belongs to one of the operator's orgs, and a run
+    # reads the caller's org from the folder it starts in.
+    monkeypatch.chdir(tmp_path_factory.mktemp("cwd"))
+
+
+@pytest.fixture(autouse=True)
 def _not_in_a_box(monkeypatch):
     # Run from a boxed session, the loader would relax for hidden repos.
     monkeypatch.delenv("RETINUE_SESSION_BOX", raising=False)

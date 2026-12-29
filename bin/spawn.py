@@ -48,7 +48,7 @@ from model_tiers import (
     tier_of,
 )
 from provider_health import with_health
-from provider_policy import SUBSCRIPTION
+from provider_policy import SUBSCRIPTION, crossing_refusal
 from runtime import (
     DELEGATED_ENV,
     INSTANCE,
@@ -275,7 +275,9 @@ def _refuse(target: str, reason: str) -> dict:
     return {"allowed": False, "reason": reason, "target": target}
 
 
-def _plan_model(roster: dict, agent: dict, tier: str | None) -> Resolution | None:
+def _plan_model(
+    roster: dict, agent: dict, tier: str | None, source: Path | None = None
+) -> Resolution | None:
     """Resolve a summon's model by tier; None when the roster names no tiers.
 
     A refusal comes back as the Resolution, so `plan` turns it into its usual
@@ -290,7 +292,9 @@ def _plan_model(roster: dict, agent: dict, tier: str | None) -> Resolution | Non
     entries = ledger.read_months(LEDGER_PATH, now, now, tz)
 
     def check(provider: str, model: str) -> str | None:
-        return ledger.check_budget(roster, entries, provider, model, now, tz)
+        return crossing_refusal(
+            INSTANCE, roster, agent.get("org"), provider, source
+        ) or ledger.check_budget(roster, entries, provider, model, now, tz)
 
     check = with_health(roster, check)
     budget = budget_passes(check)
@@ -415,7 +419,8 @@ def plan(
     agent = roster["agents"].get(label)
     provider = (agent or {}).get("provider", SUBSCRIPTION)
     model = (agent or {}).get("model") or DEFAULT_MODELS.get(provider)
-    chosen = _plan_model(roster, agent, tier) if agent is not None else None
+    source = Path(caller_dir) if caller_dir else None
+    chosen = _plan_model(roster, agent, tier, source) if agent is not None else None
     if chosen is not None and not chosen.ok:
         return _refuse(target, chosen.reason)
     if chosen is not None:
@@ -437,6 +442,10 @@ def plan(
             return _refuse(target, refusal)
 
     agent_id, org = agent_and_org(label, roster)
+    # Plain folders and rosters without tiers have no walk to veto.
+    refusal = crossing_refusal(INSTANCE, roster, org, provider, source)
+    if refusal:
+        return _refuse(target, refusal)
     return {
         "allowed": True,
         "reason": "",
@@ -662,7 +671,7 @@ def checked_opencode_choice(
     `--tier`). The provider is returned too, for a registry line the spend
     recorder can price.
     """
-    chosen = _plan_model(roster, agent, tier)
+    chosen = _plan_model(roster, agent, tier, Path.cwd())
     if chosen is not None:
         if not chosen.ok:
             raise DelegationError(f"{label}: {chosen.reason}")
@@ -674,7 +683,9 @@ def checked_opencode_choice(
             raise DelegationError(f"{label} records no model for provider {provider}")
     tz = INSTANCE.timezone()
     now = datetime.now(tz)
-    refusal = ledger.check_budget(
+    refusal = crossing_refusal(
+        INSTANCE, roster, agent.get("org"), provider, Path.cwd()
+    ) or ledger.check_budget(
         roster,
         ledger.read_months(LEDGER_PATH, now, now, tz),
         provider,
@@ -713,6 +724,10 @@ def open_session(
         provider, model = checked_opencode_choice(roster, label, agent)
     else:
         agent, provider, model = {}, SUBSCRIPTION, DEFAULT_MODELS[SUBSCRIPTION]
+        org = agent_and_org(label, roster)[1]
+        refusal = crossing_refusal(INSTANCE, roster, org, provider, Path.cwd())
+        if refusal:
+            raise DelegationError(f"{label}: {refusal}")
     opened = open_opencode_session(
         agent, label, cwd, title, task, server or "the server", model=model
     )

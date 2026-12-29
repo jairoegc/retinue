@@ -21,6 +21,7 @@
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from pathlib import Path
 
 import oc_permissions
 
@@ -534,3 +535,32 @@ def refuse_if_violating(
     found = agent_problems(roster, agent_id, orgs, servers_of)
     if found:
         raise ProviderPolicyError(f"{found[0].message} Fix: {found[0].fix}.")
+
+
+# --[ content that crosses orgs ]----------------------------------------------
+#
+# The walk reads the target's org. What is sent was written in the caller's, so
+# that org has a say too. The orchestrator's org is the hub every org reports
+# to: what it sends is the operator's own routing.
+
+
+def crossing_refusal(
+    loaded, roster: dict, target_org: str | None, provider: str, cwd: Path | None
+) -> str | None:
+    """Why text written in `cwd` may not reach `provider` for `target_org`."""
+    source = loaded.org_of(cwd) if cwd else None
+    hub = loaded.orchestrator["id"].rpartition("@")[2]
+    if source is None or source in (target_org, hub):
+        return None
+    where = f"from org {source} to org {target_org}"
+    if provider not in (org_providers(roster, source) or []):
+        return f"{where}: {provider} is not in {source}'s provider list."
+    if provider == "copilot":
+        return f"{where}: a Copilot seat serves only its own org."
+    if (
+        provider == SUBSCRIPTION
+        and target_org != hub
+        and loaded.claude_config_dir(source) != loaded.claude_config_dir(target_org)
+    ):
+        return f"{where}: the two orgs use different Claude logins."
+    return None

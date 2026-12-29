@@ -36,6 +36,9 @@ versions follow [Semantic Versioning](https://semver.org/).
   wrapper instead of the server unit.
 - **Engine commands work from a boxed session** (EST-11): an agent whose repo
   the box hides no longer refuses the whole instance.
+- **The caller's org has a say in the provider**: `delegate` and `spawn` from
+  one org's folder to another's agent use only what both allow, and refuse
+  when there is nothing.
 - **A boxed org reads GitHub with its own read-only token** (`bin/box_token.py
   set|check <org>`), and the doctor area `session-box` checks that the box
   holds.

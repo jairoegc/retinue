@@ -51,8 +51,6 @@ prompt tools; EST-31 gets per-call ids in Code Mode.
   size budget check.
 - A failed final delegation hides the provider's error text.
 - The mailbox has no task listing.
-- The provider walk ignores which org the handled content belongs to; it
-  should use the providers both orgs allow, and refuse when there are none.
 - The state-owner guard asks to "declare an owner" for engine files; it should
   say they are the engine's.
 - A session opened through T3 was not found by the server and had no mailbox

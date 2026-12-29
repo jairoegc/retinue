@@ -53,6 +53,17 @@ def roster(root: Path) -> dict:
 # --[ plan ]-------------------------------------------------------------------
 
 
+def test_plan_refuses_text_from_an_org_that_shares_no_provider(repo, monkeypatch):
+    monkeypatch.setattr(spawn.INSTANCE, "org_of", lambda cwd: "other")
+    data = roster(repo)
+    data["org_providers"] = {"other": ["local"], "acme": ["subscription"]}
+
+    answer = spawn.plan("planner@acme", "x", data, caller_dir=str(repo))
+
+    assert not answer["allowed"]
+    assert "from org other" in answer["reason"]
+
+
 def test_plan_answers_every_field_for_an_agent(repo):
     answer = spawn.plan("planner@acme", "J2 review", roster(repo))
     assert answer["allowed"] is True
