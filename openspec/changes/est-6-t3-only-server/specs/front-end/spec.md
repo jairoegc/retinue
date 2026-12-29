@@ -35,12 +35,11 @@ outer box, and SHALL refuse to start when any of them is missing.
 ### Requirement: An opening that fails is reported
 When the front-end is down or a thread cannot start, no session SHALL be
 opened elsewhere. The caller SHALL get the reason. When a message was waiting,
-it SHALL stay unread and the operator SHALL be notified once.
+it SHALL stay unread until a later tick delivers it.
 
 #### Scenario: T3 is stopped
 - **WHEN** a message reaches an agent with no live session while T3 is stopped
-- **THEN** the message stays unread, the operator gets one notice, and the
-  message is delivered after T3 returns
+- **THEN** the message stays unread and is delivered after T3 returns
 
 ### Requirement: Mail turns go through a thread
 A mail turn SHALL be sent through the front-end thread of the recipient's

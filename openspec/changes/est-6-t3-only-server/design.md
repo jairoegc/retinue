@@ -38,8 +38,9 @@ as a message is stored. It wakes through `t3 thread send` and opens through
 counts as idle.
 
 ### D4. No fallback
-One path is the point of the change. If T3 is down, the message stays unread,
-the operator is notified through ntfy, and the next tick tries again.
+One path is the point of the change. If T3 is down, the message stays unread
+and the next tick tries again. No notice: a stopped front-end is evident on
+its own (operator, 2026-12-29).
 
 ### D6. One switch until the old path goes
 `opencode.managed_by: "front-end"` in the instance moves every caller. Unset,
