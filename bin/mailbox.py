@@ -1285,6 +1285,7 @@ class Store:
         """
         # The host's tick can only reach a session through its thread.
         self._threaded_only = bool(request.get("threaded_only"))
+        self._counts_only = not self._threaded_only and host_delivers()
         self._tx()
         try:
             result = self._pending_locked(request)
@@ -1421,6 +1422,10 @@ class Store:
                     "UPDATE messages SET delivered_at=coalesce(delivered_at, ?) WHERE id=?",
                     (now, row["id"]),
                 )
+        # With the host delivering, a plugin only shows counts: two deliverers
+        # would race, and only the host can reach a thread.
+        if self._counts_only:
+            return {"entries": entries, "wakes": [], "opens": []}
         # Each unread message wakes one session: one taking part in its thread,
         # else the agent's mail session (front-end-delivery D1). Opens for the
         # rest are planned below.
@@ -2048,6 +2053,15 @@ def spawn_note(opener: str, session: str | None, thread: int, message: int) -> s
 
 
 # --[ 3. entry points ]---------------------------------------------------------
+
+
+def host_delivers() -> bool:
+    """True while the front-end runs OpenCode (est-6): mail_deliver.py wakes."""
+    try:
+        loaded = instance.load(instance.resolve_pointer(instance.POINTER))
+    except instance.InstanceError:
+        return False
+    return front_end.managed(loaded.data)
 
 
 def front_end_send(_store: "Store", request: dict) -> dict:

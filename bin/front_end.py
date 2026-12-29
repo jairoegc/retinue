@@ -84,6 +84,12 @@ def pinned_version(instance_home: Path | None) -> str | None:
     return pin.read_text().strip() if pin.is_file() else None
 
 
+def managed(data: dict | None) -> bool:
+    """True when the front-end runs OpenCode and we run no server (est-6)."""
+    block = (data or {}).get("opencode") or {}
+    return configured(data) is not None and block.get("managed_by") == "front-end"
+
+
 # --[ 2. the T3 Code client ]--------------------------------------------------
 
 
@@ -261,6 +267,12 @@ def fallbacks_since(since: float) -> list:
     return out
 
 
+def _records_client(client) -> bool:
+    import records_client
+
+    return isinstance(client, records_client.RecordsClient)
+
+
 # --[ 4. the seam ]------------------------------------------------------------
 
 
@@ -304,6 +316,9 @@ def start_thread(
     Raises RuntimeError when the thread started but its session was not
     found: going direct then would run the task twice.
     """
+    if _records_client(client):
+        # No server to fall back to: a failure is the caller's to report.
+        return open_managed(client.loaded, cwd, name, model, text, t3=t3)
     if recent_failure(now()):
         return "the front-end failed less than a minute ago"
     if t3 is None:
@@ -368,8 +383,13 @@ def open_session(
         )
         return Opened(session_id, "server", None, reason)
 
-    if front_end is None:
-        return direct("")
+    if front_end is None or _records_client(client):
+        # A records client opens a thread itself, rules included.
+        return (
+            direct("")
+            if front_end is None
+            else open_managed(client.loaded, cwd, name, model, text, instructions, t3)
+        )
     got = start_thread(
         client, cwd, name, model, first_message(text, instructions), t3, now
     )

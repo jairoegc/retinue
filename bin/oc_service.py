@@ -397,13 +397,35 @@ def orchestrator_label() -> tuple[str, Path]:
     return cast.session_label(loaded, agent_id), Path(loaded.home)
 
 
+def records_client_if_managed():
+    """The records client while the front-end runs OpenCode, else None."""
+    import front_end
+    import records_client
+
+    try:
+        loaded = instance.current()
+    except instance.InstanceError:
+        return None
+    if not front_end.managed(loaded.data):
+        return None
+    return records_client.RecordsClient(loaded)
+
+
 def server_client() -> "ServerClient | None":
     """A client for the installed server, or None when there is none."""
+    managed = records_client_if_managed()
+    if managed:
+        return managed
     unit = UNIT_DIR / UNIT_NAME
     if not unit.exists():
         return None
     address, port = parse_unit_address(unit.read_text())
     return ServerClient(address, port, read_password(env_file()))
+
+
+def session_host() -> str | None:
+    """Where sessions open, for callers that only name it in errors."""
+    return "the front-end" if records_client_if_managed() else server_url()
 
 
 def server_url() -> str | None:

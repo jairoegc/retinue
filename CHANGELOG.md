@@ -30,6 +30,10 @@ versions follow [Semantic Versioning](https://semver.org/).
   them yet.
 - **Open, send and close with no server of ours** (`front_end.py`, EST-6 2.4),
   beside today's path, which is unchanged.
+- **A switch, off by default: `opencode.managed_by: "front-end"`** (EST-6 3).
+  On, the engine lists, opens and closes sessions from their records, the
+  plugin only shows mail counts, the host delivers, and the doctor checks the
+  wrapper instead of the server unit.
 - **A boxed org reads GitHub with its own read-only token** (`bin/box_token.py
   set|check <org>`), and the doctor area `session-box` checks that the box
   holds.

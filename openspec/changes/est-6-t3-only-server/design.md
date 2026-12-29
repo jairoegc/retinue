@@ -41,6 +41,12 @@ counts as idle.
 One path is the point of the change. If T3 is down, the message stays unread,
 the operator is notified through ntfy, and the next tick tries again.
 
+### D6. One switch until the old path goes
+`opencode.managed_by: "front-end"` in the instance moves every caller. Unset,
+nothing changes. 4.1 sets it; going back is unsetting it; 4.3 removes it with
+the old path. Not checked by the doctor: which binary the front-end's provider
+names, since its data is not read.
+
 ### D5. Order of the switch
 Add the new path, move callers one module at a time, run both for a week with
 our unit stopped but installed, then delete it. Going back is starting the

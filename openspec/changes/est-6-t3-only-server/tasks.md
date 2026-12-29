@@ -19,10 +19,10 @@
 
 ## 3. Move the callers
 
-- [ ] 3.1 `spawn`, `devtask`, `notify`
-- [ ] 3.2 `session_spend`, `opencode_sessions`, `agent_match`, `annotate`
-- [ ] 3.3 Doctor: `instance`, `mailbox`, `opencode`, `phone`
-- [ ] 3.4 `brief`: only if EST-34 has not removed it by then
+- [x] 3.1 `spawn`, `devtask`, `notify`
+- [x] 3.2 `session_spend`, `opencode_sessions`, `agent_match`, `annotate`
+- [x] 3.3 Doctor: `instance`, `mailbox`, `opencode`, `phone`
+- [x] 3.4 `brief`: only if EST-34 has not removed it by then
 
 ## 4. Switch
 

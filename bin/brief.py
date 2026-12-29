@@ -296,7 +296,7 @@ def server_address() -> str:
     """
     import oc_service  # only the server path needs it
 
-    url = oc_service.server_url()
+    url = oc_service.session_host()
     if url is None:
         raise BriefError("No OpenCode server is installed; the session cannot open.")
     return url

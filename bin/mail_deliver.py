@@ -32,6 +32,7 @@ import front_end
 import instance
 import product
 import session_records
+import state_paths
 
 logger = logging.getLogger("mail_deliver")
 
@@ -48,7 +49,8 @@ def live_sessions(loaded, now: float) -> list:
             "busy": r["busy"],
         }
         for r in session_records.read_all(loaded)
-        if now - r.get("updated", 0) <= mailbox.LIVE_SECONDS
+        # A subagent's session never receives mail.
+        if now - r.get("updated", 0) <= mailbox.LIVE_SECONDS and not r.get("parent")
     ]
 
 
@@ -137,7 +139,15 @@ def tick(loaded, store, t3, now: float | None = None) -> dict:
         )
         mailbox.handle(store, {**answer, "message": item["message"]})
         done["opened" if session else "failed"].append(item["message"])
+    stamp = stamp_file(loaded)
+    stamp.parent.mkdir(parents=True, exist_ok=True)
+    stamp.touch()
     return done
+
+
+def stamp_file(loaded) -> Path:
+    """Touched after each delivery, for the doctor."""
+    return state_paths.state_root(loaded.home) / "mail-delivered"
 
 
 def units(script: Path, prefix: str, database: Path) -> dict:
@@ -172,6 +182,9 @@ def main(argv: list[str] | None = None) -> int:
         found = units(Path(__file__), loaded.unit_prefix(), mailbox.MAILBOX_FILE)
         for name, text in found.items():
             print(f"# {name}\n{text}")
+        return 0
+    if not front_end.managed(loaded.data):
+        logger.info("off: the plugin delivers while opencode.managed_by is unset")
         return 0
     store = mailbox.Store(
         mailbox.MAILBOX_FILE, mailbox.load_actors(), notifier=mailbox.notify_operator

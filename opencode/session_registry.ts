@@ -51,8 +51,7 @@ export async function registerSessionRegistry(
   const send = async (sessionID: string, isBusy: boolean) => {
     const info = await ctx.session.get({ sessionID })
     const folder = info?.location?.directory
-    // A subagent's child is never a mail recipient.
-    if (!folder || info?.parentID) return
+    if (!folder) return
     const mark = marks.get(sessionID)
     await report({
       session: sessionID,
@@ -60,6 +59,12 @@ export async function registerSessionRegistry(
       title: info?.title ?? "",
       busy: isBusy,
       pid: process.pid,
+      // Children too: their spend counts, though they never receive mail.
+      parent: info.parentID,
+      tokens: info.tokens,
+      cost: info.cost,
+      model: info.model,
+      created: info.time?.created ? Math.floor(info.time.created / 1000) : undefined,
       ...(mark ? { mark } : {}),
     })
   }

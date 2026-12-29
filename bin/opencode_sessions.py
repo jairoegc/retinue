@@ -417,6 +417,9 @@ def client_from_unit():
     global _client, _client_key
     import oc_service
 
+    managed = oc_service.records_client_if_managed()
+    if managed:
+        return managed
     unit = oc_service.UNIT_DIR / UNIT_NAME
     env = oc_service.env_file()
     key = (_stamp(unit), _stamp(env))

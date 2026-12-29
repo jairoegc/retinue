@@ -1,6 +1,10 @@
+import time
 from pathlib import Path
 
+import front_end
+import front_opencode
 import instance
+import mail_deliver
 import oc_org_config
 import oc_service
 import session_spend
@@ -58,7 +62,47 @@ def _websearch_lines(ctx: Context) -> list:
     )]  # fmt: skip
 
 
+DELIVERY_STALE_SECONDS = 600
+
+
+def _check_managed(ctx: Context) -> list:
+    """The area while the front-end runs OpenCode (est-6). A stopped OpenCode
+    is no fault. Which binary the front-end's provider names is not readable
+    from here, so it is not checked."""
+    results = []
+    try:
+        front_opencode.pinned_binary(ctx.loaded)
+        for plugin in (
+            front_opencode.DEFAULT_PLUGIN_DIR,
+            front_opencode.RETINUE_PLUGIN_DIR,
+        ):
+            if not Path(plugin).is_dir():
+                raise front_opencode.Refused(f"plugin missing: {plugin}")
+    except (front_opencode.Refused, instance.InstanceError, OSError) as exc:
+        results.append(Result("opencode", RED, f"the wrapper would refuse: {exc}"))
+    else:
+        results.append(Result("opencode", GREEN, "the wrapper would start"))
+    if (ctx.unit_dir / oc_service.UNIT_NAME).exists():
+        results.append(Result(
+            "opencode", AMBER, "the old server unit is still installed",
+            fix=f"systemctl --user disable --now {oc_service.UNIT_NAME}",
+        ))  # fmt: skip
+    stamp = mail_deliver.stamp_file(ctx.loaded)
+    name = f"{ctx.loaded.unit_prefix()}-mail.timer"
+    age = time.time() - stamp.stat().st_mtime if stamp.exists() else None
+    if age is None or age > DELIVERY_STALE_SECONDS:
+        results.append(Result(
+            "opencode", AMBER, f"mail delivery has not run in ten minutes ({name})",
+            fix=f"systemctl --user status {name}",
+        ))  # fmt: skip
+    else:
+        results.append(Result("opencode", GREEN, "mail delivery ran"))
+    return results
+
+
 def check_opencode(ctx: Context) -> list:
+    if ctx.loaded is not None and front_end.managed(ctx.loaded.data):
+        return _check_managed(ctx)
     unit = oc_service.UNIT_NAME
     unit_path = ctx.unit_dir / unit
     if not unit_path.exists():

@@ -38,12 +38,12 @@ describe("session registry", () => {
     ])
   })
 
-  test("a child session is not recorded", async () => {
+  test("a child session is recorded with its parent", async () => {
     const h = harness(sessions)
     await registerSessionRegistry(h.ctx, h.report)
     await h.hooks.context({ sessionID: "child" })
 
-    expect(h.reports).toEqual([])
+    expect(h.reports.map((r) => r.parent)).toEqual(["root"])
   })
 
   test("a failed report does not stop the session", async () => {

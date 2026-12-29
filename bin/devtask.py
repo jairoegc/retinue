@@ -274,7 +274,7 @@ def server_address() -> str:
     """
     import oc_service  # only the server path needs the client
 
-    url = oc_service.server_url()
+    url = oc_service.session_host()
     if url is None:
         raise DevTaskError("No OpenCode server is installed; the task cannot open.")
     return url

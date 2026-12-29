@@ -1,5 +1,6 @@
 import getpass
 
+import front_end
 import oc_service
 
 from .core import AMBER, GREEN, RED, Context, Result
@@ -13,8 +14,15 @@ def check_phone(ctx: Context) -> list:
     # opencode area owns the server's fix; this one says what the phone sees.
     results = []
     unit = oc_service.UNIT_NAME
-    _, state = ctx.run(["systemctl", "--user", "is-active", unit])
-    if state == "active":
+    managed = ctx.loaded is not None and front_end.managed(ctx.loaded.data)
+    _, state = (
+        ("", "") if managed else ctx.run(["systemctl", "--user", "is-active", unit])
+    )
+    if managed:
+        results.append(
+            Result("phone", GREEN, "the phone reaches it through the front-end")
+        )
+    elif state == "active":
         results.append(Result("phone", GREEN, f"{unit} active: the phone reaches it"))
     else:
         results.append(Result(

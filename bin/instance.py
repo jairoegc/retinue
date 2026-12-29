@@ -544,6 +544,13 @@ def _validate_opencode(data: dict) -> None:
     search = block.get("websearch")
     if search is not None and (not isinstance(search, str) or not search):
         raise InstanceError("opencode.websearch must be a provider name")
+    owner = block.get("managed_by")
+    if owner is None:
+        return
+    if owner != "front-end":
+        raise InstanceError('opencode.managed_by must be "front-end" or absent')
+    if data.get("front_end") in (None, "", "none"):
+        raise InstanceError("opencode.managed_by needs a front_end")
 
 
 def _validate_scoped_clis(data: dict) -> None:

@@ -7,7 +7,8 @@
 #  WHY      The front-end stops an idle OpenCode, so the engine cannot ask a
 #           server which sessions exist (est-6 D2).
 #  READ     The plugin writes one JSON object on stdin:
-#             {"session", "folder", "title", "busy", "pid", "mark"?}
+#             {"session", "folder", "title", "busy", "pid", "mark"?,
+#              "parent"?, "tokens"?, "cost"?, "model"?, "created"?}
 #  GOTCHA   "Busy" counts only while the process that said so is alive: a
 #           stopped OpenCode's sessions are idle.
 # ----------------------------------------------------------------------------
@@ -66,6 +67,9 @@ def write(loaded, data: dict, now: float | None = None) -> None:
         pid=int(data.get("pid") or 0),
         updated=time.time() if now is None else now,
     )
+    for key in ("parent", "tokens", "cost", "model", "created"):
+        if data.get(key) is not None:
+            record[key] = data[key]
     if data.get("mark") and "mark" not in record:
         record["mark"] = str(data["mark"])
     _save(path, record)

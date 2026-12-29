@@ -36,6 +36,8 @@ def ready(world, monkeypatch):
     }
     monkeypatch.setattr(mail_deliver.session_records, "read_all", lambda _: [record])
     monkeypatch.setattr(mail_deliver.front_end, "thread_of", lambda s: "th-1")
+    stamp = dirs["docs@personal"] / "delivered"
+    monkeypatch.setattr(mail_deliver, "stamp_file", lambda _: stamp)
     base.live(store, dirs, "docs@personal")
     base.mail_session(store, SESSION)
     clock.tick()
@@ -85,6 +87,17 @@ def test_a_session_without_a_thread_is_never_woken_from_the_host(ready, monkeypa
     done = tick(store, front, record["updated"])
 
     assert front.sent == [] and done["sent"] == []
+
+
+def test_with_the_host_delivering_a_plugin_only_shows_counts(ready, monkeypatch):
+    store, record = ready
+    monkeypatch.setattr(mail_deliver.mailbox, "host_delivers", lambda: True)
+    live = mail_deliver.live_sessions(None, record["updated"])
+
+    plugin = mail_deliver.mailbox.handle(store, {"op": "pending", "live": live})
+
+    assert plugin["wakes"] == [] and plugin["opens"] == [] and plugin["entries"]
+    assert len(tick(store, FrontEnd(), record["updated"])["sent"]) == 1
 
 
 def test_the_units_watch_the_store_and_run_one_tick(tmp_path):
