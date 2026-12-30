@@ -49,7 +49,6 @@ prompt tools; EST-31 gets per-call ids in Code Mode.
 
 - `learn.py commit` only appends to `LEARNED.md`; it needs a card target and a
   size budget check.
-- A failed final delegation hides the provider's error text.
 - The mailbox has no task listing.
 - The state-owner guard asks to "declare an owner" for engine files; it should
   say they are the engine's.

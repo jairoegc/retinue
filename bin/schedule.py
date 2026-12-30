@@ -51,6 +51,7 @@ from delegate import (
     RETRYABLE_PROVIDER_FAILURES,
     agent_provider_block,
     delegate,
+    error_summary,
     resolve_tier,
 )
 from delegate import (
@@ -395,7 +396,8 @@ def run_check_opencode(job_id: str, job: dict) -> str:
             record_spend(agent_id, org, provider, model, roster, result, resolution)
         if result.ok:
             return result.text
-        failed.append(f"{ran_on}: {result.subtype}")
+        said = error_summary(result)
+        failed.append(f"{ran_on}: {result.subtype}" + (f" ({said})" if said else ""))
         if result.subtype not in RETRYABLE_PROVIDER_FAILURES:
             break
     return f"UNREADABLE\nThe check run failed: {'; '.join(failed)}."

@@ -302,6 +302,13 @@ FAILED = {"ok": False, "text": "boom", "session_id": "s", "turns": 1,
           "cost_usd": 0.0, "exit_code": 1, "stderr_tail": ""}  # fmt: skip
 
 
+def test_a_final_failure_says_what_the_provider_said(world):
+    failed = FAILED | {"subtype": "error_max_turns", "error_detail": "login expired"}
+    world["results"] = [result(**failed)]
+    with pytest.raises(delegate.DelegationError, match="boom; login expired"):
+        delegate.delegate("narrow@acme", "hi")
+
+
 def test_a_provider_failure_falls_over_to_the_next_provider(world):
     world["results"] = [result(**FAILED | {"subtype": "error"}), result()]
     reply = delegate.delegate("narrow@acme", "hi")

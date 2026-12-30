@@ -39,6 +39,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 - **The caller's org has a say in the provider**: `delegate` and `spawn` from
   one org's folder to another's agent use only what both allow, and refuse
   when there is nothing.
+- **A failed run says why**: a delegation or check that ends on a failure no
+  other provider would fix now carries the provider's own error.
 - **A boxed org reads GitHub with its own read-only token** (`bin/box_token.py
   set|check <org>`), and the doctor area `session-box` checks that the box
   holds.

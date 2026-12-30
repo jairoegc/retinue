@@ -736,9 +736,8 @@ def _run_opencode_agent(
             f"{ran_on}: {result.subtype}" + (f": {summary}" if summary else "")
         )
         if result.subtype not in RETRYABLE_PROVIDER_FAILURES:
-            raise DelegationError(
-                f"{agent_name} failed ({result.subtype}): {result.text}"
-            )
+            reason = "; ".join(p for p in (result.text, error_summary(result)) if p)
+            raise DelegationError(f"{agent_name} failed ({result.subtype}): {reason}")
         verdict = classify_provider_error(detail)
         logger.info(
             "%s failed on %s (%s); error class %s; detail: %s", agent_name, ran_on,
@@ -810,6 +809,12 @@ def failure_summary(detail: str, limit: int = DETAIL_CHARS) -> str:
     flat = " ".join(detail.split())
     masked = _SECRET_TEXT.sub("[redacted]", flat)
     return masked[:limit] + ("..." if len(masked) > limit else "")
+
+
+def error_summary(result) -> str:
+    """What the provider itself said, without the model's reply."""
+    said = (result.error_detail, result.stderr_tail)
+    return failure_summary("\n".join(part for part in said if part))
 
 
 _LOGIN_TEXT = re.compile(
