@@ -49,8 +49,8 @@ the old path. Not checked by the doctor: which binary the front-end's provider
 names, since its data is not read.
 
 ### D5. Order of the switch
-Add the new path, move callers one module at a time, run both for a week with
-our unit stopped but installed, then delete it. Going back is starting the
+Add the new path, move callers one module at a time, keep our unit stopped but
+installed until 4.2 passes, then delete it. Going back is starting the
 unit and restoring T3's server address.
 
 ## Risks

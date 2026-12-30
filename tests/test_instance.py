@@ -621,6 +621,14 @@ def test_a_box_leaves_out_an_agent_whose_repo_it_hides(copy, monkeypatch):
     assert "scan@acme" in loaded.dropped_agents
 
 
+def test_a_box_leaves_out_who_shares_a_hidden_repos_role(copy, monkeypatch):
+    add_agent(copy, "scan@acme", {"role": "scanner", "home": "~/s", "org": "acme"})
+    add_agent(copy, "too@acme", {"role": "scanner", "home": str(copy), "org": "acme"})
+    monkeypatch.setenv(instance.product.env("SESSION_BOX"), "1")
+
+    assert "too@acme" in instance.load(copy).dropped_agents
+
+
 def test_a_box_still_refuses_an_unknown_role_in_a_visible_repo(copy, monkeypatch):
     add_agent(copy, "scan@acme", {"role": "scanner", "home": str(copy), "org": "acme"})
     monkeypatch.setenv(instance.product.env("SESSION_BOX"), "1")

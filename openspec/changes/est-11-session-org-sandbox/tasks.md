@@ -21,4 +21,4 @@
 - [x] 3.1 Doctor and canary: one boxed command that must fail and one that must work
 - [x] 3.2 Run the earlier spike's evasions through a session, with an unboxed control
 - [x] 3.3 Replay a real dev task: edit, test, commit, approved push
-- [ ] 3.4 Operator turns on `jairoegc`; after a week without false refusals, the work org, then the rest
+- [ ] 3.4 Operator turns on `jairoegc`; once real use shows no false refusal, the work org, then the rest

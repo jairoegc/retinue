@@ -36,8 +36,8 @@ sessions, and to spend no plan tokens.
 - **Recall:** confirmed notes of that agent, up to 4 KiB, at session start;
   everything else by search.
 - **Past sessions** go through the same path once.
-- **`learn`, `LEARNED.md` and its branches are removed** after a month in
-  which this works. Rules and skills still change only by a reviewed edit.
+- **`learn`, `LEARNED.md` and its branches are removed** once this covers what
+  they did. Rules and skills still change only by a reviewed edit.
 
 ## Capabilities
 

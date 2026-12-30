@@ -4,7 +4,8 @@
 The instance loader SHALL refuse a roster agent whose `role` is not in the
 catalog. The error SHALL name the agent and list the valid roles. Inside a
 session's box, an agent with an unknown role whose repo is not there SHALL be
-left out instead: a repo can carry its own role, and the box hides it.
+left out instead, with every agent sharing that role: a repo can carry its own
+role, and the box hides it.
 
 #### Scenario: Typo in a roster role
 - **WHEN** an agent has role `devloper`

@@ -27,5 +27,5 @@
 ## 4. Switch
 
 - [ ] 4.1 Operator sets the provider in T3; our unit stopped but installed
-- [ ] 4.2 One week of real use: summon, mail, dev task, approved push, phone
+- [ ] 4.2 Real use, once each: summon, mail, dev task, approved push, phone
 - [ ] 4.3 Remove the unit, the health timer, the password and the dead code
