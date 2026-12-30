@@ -20,7 +20,7 @@ its replacement works.
 | 1 | EST-29 `opencode-2-6` | | canaries and a real turn per Claude account | done, archived |
 | 2a | EST-30 `work-item-flow` | | one real item through every stage | one item through every stage; 4.1, 4.3 and 4.4 open |
 | 2b | EST-11 `session-org-sandbox` | 1 | a week without a false refusal | on for the first org since 2026-12-28; 3.4 open |
-| 3 | EST-6 `t3-only-server` | 1, 2b | a week with our server stopped | new path built behind a switch, off; 1.2, 1.4 and 4.x open |
+| 3 | EST-6 `t3-only-server` | 1, 2b | a week with our server stopped | new path built behind a switch, off; spikes passed; 4.x open |
 | 4 | EST-31 `native-cards` (gate) | 2b, 3 | fewer cards, none passing without one | outlined |
 | 5 | EST-32 `retire-orchestrator` | 3, 4 | two idle weeks, nothing missed | outlined |
 | 6 | EST-33 `auto-memory` | 3 | a month, then `learn` goes | outlined |

@@ -3,10 +3,10 @@
 ## 1. Spike (scratch T3; the operator runs the `t3` commands)
 
 - [x] 1.1 T3 launches the wrapper with the outer box; a real reply on both Claude accounts
-- [ ] 1.2 How a T3 thread is matched to its OpenCode session without the server API
+- [x] 1.2 How a T3 thread is matched to its OpenCode session without the server API
 - [x] 1.3 The gate's card still appears in Full access, and "allow for workspace" does not widen it
-- [ ] 1.4 A host timer wakes a stopped OpenCode and the agent keeps its context
-- [ ] 1.5 Record the results; stop if 1.1 or 1.3 fails
+- [x] 1.4 A host timer wakes a stopped OpenCode and the agent keeps its context
+- [x] 1.5 Record the results; stop if 1.1 or 1.3 fails
 
 ## 2. New path (tests first)
 

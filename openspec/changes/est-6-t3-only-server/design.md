@@ -86,6 +86,13 @@ Same scratch front-end, but its provider binary is the development checkout's
 `bin/front_opencode.py`, which has the plugin's session records. With it
 running, the operator runs `python3 rehearsal.py` from this folder.
 
+Results, 2026-12-30 (development checkout, outer box on):
+
+- 1.2: the mark in the first message tied the thread to its session.
+- 1.4: the front-end stopped the idle OpenCode; a transient host service with
+  the delivery units' `PATH` sent a turn, a new OpenCode answered, and the
+  agent kept its context.
+
 ### Results, 2026-12-28 (engine 0.1.8, OpenCode 2.6.7, outer box on)
 
 - 1.1: the front-end started the wrapper and a thread in each of two orgs
