@@ -751,6 +751,15 @@ def _task_request(store, dirs, requester, owner, text, **kw):
     )
 
 
+def test_the_thread_list_shows_each_threads_tasks(world):
+    store, dirs, _ = world
+    sent = _task_request(store, dirs, "admin@personal", "docs@personal", "review")
+
+    (row,) = store.threads()
+
+    assert row["tasks"] == [f"task-{sent['task']} requested (docs@personal)"]
+
+
 def test_task_request_creates_a_thread_and_a_task_row(world):
     store, dirs, _ = world
     sent = _task_request(

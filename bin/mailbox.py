@@ -1846,8 +1846,16 @@ class Store:
         out = []
         for t in self.db.execute(sql + " ORDER BY id").fetchall():
             limits = json.loads(t["limits"])
+            tasks = [
+                f"{task_label(k['id'])} {k['state']} ({k['owner']})"
+                for k in self.db.execute(
+                    "SELECT id, state, owner FROM tasks WHERE thread=? ORDER BY id",
+                    (t["id"],),
+                )
+            ]
             out.append(
                 {
+                    **({"tasks": tasks} if tasks else {}),
                     "thread": t["id"],
                     "org": t["org"],
                     "participants": self._participants(t["id"]),

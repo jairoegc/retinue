@@ -41,6 +41,8 @@ versions follow [Semantic Versioning](https://semver.org/).
   when there is nothing.
 - **A failed run says why**: a delegation or check that ends on a failure no
   other provider would fix now carries the provider's own error.
+- **The thread list shows tasks**: each thread names its `task-N`, state and
+  owner.
 - **A boxed org reads GitHub with its own read-only token** (`bin/box_token.py
   set|check <org>`), and the doctor area `session-box` checks that the box
   holds.

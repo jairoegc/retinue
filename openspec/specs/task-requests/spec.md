@@ -56,6 +56,13 @@ ids stay `t-N`. The task tool and the command line SHALL accept `task-N`,
 - **WHEN** the owner accepts task 3 in thread 10
 - **THEN** the reply reads "task-3 (thread t-10): state is now accepted"
 
+### Requirement: Tasks are listed with their threads
+The thread list SHALL name each thread's tasks with their state and owner.
+
+#### Scenario: The operator looks for pending work
+- **WHEN** the operator lists the threads
+- **THEN** a thread with a task shows `task-N`, its state and its owner
+
 ### Requirement: Stale tasks are reported
 The doctor's mailbox area SHALL warn about each task open past its
 deadline and each task `requested` for more than seven days that the sweep
