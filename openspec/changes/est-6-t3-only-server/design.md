@@ -80,6 +80,12 @@ existing thread history, so delete its base folder afterwards.
 1.2 will not read the front-end's data: sessions are not allowed to. The
 first message carries a one-time mark that the plugin records.
 
+### Spike 1.2 and 1.4: `rehearsal.py`
+
+Same scratch front-end, but its provider binary is the development checkout's
+`bin/front_opencode.py`, which has the plugin's session records. With it
+running, the operator runs `python3 rehearsal.py` from this folder.
+
 ### Results, 2026-12-28 (engine 0.1.8, OpenCode 2.6.7, outer box on)
 
 - 1.1: the front-end started the wrapper and a thread in each of two orgs
