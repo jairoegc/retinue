@@ -314,6 +314,24 @@ worktree once the branch is merged. It refuses while there's uncommitted
 or unmerged work, unless you say `--discard`, which still keeps the
 branch.
 
+### Memory
+
+Off by default. Name the orgs in `instance.json`, then install the timer:
+
+```bash
+# instance.json: "memory": {"orgs": ["personal"]}
+python3 bin/memory_capture.py install       # hourly, on the host
+python3 bin/memory_notes.py list            # candidates
+python3 bin/memory_notes.py confirm personal:12
+python3 bin/memory_notes.py archive personal:7
+```
+
+Code takes notes from roster agents' past sessions; the local model only joins
+repeats, and no plan tokens are spent. A note is confirmed by a second session
+or by you. A session starts with up to 4 KiB of its agent's confirmed notes and
+finds the rest, labelled by status, in its memory search. A note is never an
+approval or a rule.
+
 ### Check your setup
 
 `bin/doctor.py` checks the whole setup for free:

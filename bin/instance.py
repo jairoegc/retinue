@@ -627,6 +627,7 @@ class Instance:
             self.declared_tracker(org)
             _validate_org_workflow(org, data["orgs"][org])
         self.local_mcp()
+        self.memory_orgs()
         brief_path = home / "brief.json"
         self.brief = _read_json(brief_path) if brief_path.exists() else {}
 
@@ -726,6 +727,22 @@ class Instance:
             ):
                 raise InstanceError(f"{key}.gated must be a list of lowercase words")
         return dict(declared)
+
+    def memory_orgs(self) -> tuple[str, ...]:
+        """The orgs whose agents' sessions are captured; none unless set.
+
+        `"memory": {"orgs": ["<org>"]}` in instance.json.
+
+        Raises:
+            InstanceError: not that shape, or an org the instance lacks.
+        """
+        block = self.data.get("memory", {})
+        orgs = block.get("orgs", []) if isinstance(block, dict) else None
+        if not isinstance(orgs, list) or not all(
+            isinstance(o, str) and o in self.data["orgs"] for o in orgs
+        ):
+            raise InstanceError('memory must be {"orgs": [<org of this instance>]}')
+        return tuple(orgs)
 
     def scoped_clis(self) -> dict:
         """{program: [org, ...]} for the CLIs the gate keeps to some orgs."""

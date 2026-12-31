@@ -19,6 +19,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 
+import memory_notes
 import workflow
 from agents_md import InstructionsError, compile_instructions, is_generated_mirror
 from provider_policy import (
@@ -215,6 +216,9 @@ def _assemble(loaded, org: str | None, cwd: Path, roster_id: str) -> str:
         flow = workflow.rule_block(loaded.data["orgs"].get(org) or {})
         if flow:
             sections.append(flow)
+    memory = memory_notes.recall(loaded, cwd)
+    if memory:
+        sections.append(memory)
     return "\n".join(sections)
 
 

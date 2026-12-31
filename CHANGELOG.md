@@ -19,6 +19,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Automatic memory, off by default** (EST-33). For the orgs in
+  `memory.orgs`, a host timer (`bin/memory_capture.py`) takes rules, decisions,
+  corrections and key learnings from past sessions as candidates; a second
+  session or `bin/memory_notes.py confirm` confirms one, and a session starts
+  with its agent's confirmed notes. The doctor's `memory` area covers it.
 - **Renaming a session raises no card again** on OpenCode 2.6.7 (gate 0.3.7).
 - **`bin/front_opencode.py`: the OpenCode a front-end starts itself** (EST-6
   2.1): pinned version, gate and plugins, account and outer box, or nothing.

@@ -33,6 +33,13 @@ memory spike turned "do 1" into a standing preference.
 Every note passes the secrets guard before it is stored, and keeps its agent,
 session and date. A note is never an approval or a rule.
 
+### D7. State lives beside the store
+Engram's CLI has no candidate, confirmed or archived state and no supporting
+sessions, so they are in `notes.db` in the org's store folder. Each note is
+mirrored into Engram, labelled with its status, for search. A joined note
+stays in `notes.db` and leaves Engram. A subagent or fork counts as its
+source session. Implicit (unrecruited) agents are not captured.
+
 ## Task 1 results (2026-12-31): the comparison is not good enough as designed
 
 50 real pairs labelled by the operator: 43 different, 6 same, 1 contradiction.
