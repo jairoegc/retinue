@@ -29,7 +29,7 @@ sessions, and to spend no plan tokens.
 - **Review, in the background:** each new note is compared with the similar
   ones already stored.
   - Same: one more session supports it.
-  - Contradicts: the newer one wins and the older is archived, never deleted.
+  - Contradicting notes both stay, dated; the operator archives the stale one.
   - Different: it is a new candidate.
 - **Confirmation:** a candidate becomes memory when a second session repeats
   it, or when the operator confirms it.

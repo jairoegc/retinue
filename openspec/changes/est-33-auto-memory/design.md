@@ -16,10 +16,13 @@ no agent needs access to another session. It runs when the machine is idle.
 Repeats inside one session are carried-over text. A note keeps the ids of the
 sessions that support it, and a second id confirms it.
 
-### D4. The model answers one question
+### D4. The model only joins repeats
 For each new note, Engram's text search returns the closest few. The local
-model gets one pair and answers `same`, `contradicts` or `different`. Any other
-answer, or no model, leaves the note as a candidate for the next run.
+model gets each pair with two prompts (the spike's and the strict one in
+task 1's results). Only when both answer `same` is the pair joined. Nothing is
+archived on the model's word: recall shows each note's date and the operator
+archives. With no model the note waits as a candidate. (Operator, 2026-12-31,
+after task 1.)
 
 ### D5. Corrections are kept as the operator wrote them
 A correction is an operator line that code matches by pattern, stored

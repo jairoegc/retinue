@@ -25,14 +25,15 @@ stored.
 - **THEN** its earlier sessions are processed once, oldest first
 
 ### Requirement: New notes are reviewed against the old ones
-Each new note SHALL be compared with the similar notes of the same agent. The
-same note SHALL add one supporting session. A contradiction SHALL keep the
-newer note and archive the older. No note SHALL be deleted. When the local
-model does not answer, the note SHALL wait as a candidate.
+Each new note SHALL be compared with the similar notes of the same agent. A
+note the model calls the same under both of its prompts SHALL add one
+supporting session. No note SHALL be archived without the operator, and none
+deleted. When the local model does not answer, the note SHALL wait as a
+candidate.
 
 #### Scenario: A decision changed
 - **WHEN** a new note contradicts a confirmed one
-- **THEN** the older is archived with a link to the newer, and can still be read
+- **THEN** both remain with their dates until the operator archives one
 
 #### Scenario: Local model down
 - **WHEN** the local model is not reachable
