@@ -89,12 +89,12 @@ def test_a_session_without_a_thread_is_never_woken_from_the_host(ready, monkeypa
     assert front.sent == [] and done["sent"] == []
 
 
-def test_with_the_host_delivering_a_plugin_only_shows_counts(ready, monkeypatch):
+def test_a_plugin_asking_for_counts_opens_and_wakes_nothing(ready):
     store, record = ready
-    monkeypatch.setattr(mail_deliver.mailbox, "host_delivers", lambda: True)
     live = mail_deliver.live_sessions(None, record["updated"])
 
-    plugin = mail_deliver.mailbox.handle(store, {"op": "pending", "live": live})
+    ask = {"op": "pending", "live": live, "counts_only": True}
+    plugin = mail_deliver.mailbox.handle(store, ask)
 
     assert plugin["wakes"] == [] and plugin["opens"] == [] and plugin["entries"]
     assert len(tick(store, FrontEnd(), record["updated"])["sent"]) == 1

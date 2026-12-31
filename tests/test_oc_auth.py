@@ -123,7 +123,7 @@ def test_login_execs_opencode_with_args_and_prepares_the_provider(tmp_path):
     assert proc.returncode == 0, proc.stderr
     seen = json.loads(box["record"].read_text())
     assert seen["argv"] == ["--standalone", "auth", "login", "deepseek"]
-    account = box["root"] / "server-retinue"
+    account = box["root"] / "front-retinue"
     assert seen["env"]["XDG_DATA_HOME"] == str(account / "data")
     assert "OPENCODE_SERVER_PASSWORD" not in seen["env"]
     config = json.loads(Path(seen["env"]["OPENCODE_CONFIG"]).read_text())
@@ -133,7 +133,7 @@ def test_login_execs_opencode_with_args_and_prepares_the_provider(tmp_path):
 def test_login_names_the_login_store_on_stderr(tmp_path):
     box = _sandbox(tmp_path)
     proc = _run(box, "auth", "login", "deepseek")
-    store = box["root"] / "server-retinue" / "data" / "opencode" / "opencode.db"
+    store = box["root"] / "front-retinue" / "data" / "opencode" / "opencode.db"
     assert str(store) in proc.stderr
 
 
@@ -215,7 +215,7 @@ def test_one_account_execs_opencode_in_that_account(tmp_path):
     assert seen["env"]["XDG_DATA_HOME"] == str(account / "data")
     config = json.loads(Path(seen["env"]["OPENCODE_CONFIG"]).read_text())
     assert config["provider"]["deepseek"] == DEEPSEEK_BLOCK
-    assert not (box["root"] / "server-retinue").exists()
+    assert not (box["root"] / "front-retinue").exists()
 
 
 def test_every_listing_org_gets_its_own_login(tmp_path):

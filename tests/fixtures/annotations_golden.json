@@ -141,9 +141,5 @@
  },
  "limits": {
   "docs@personal": 1800000540.0
- },
- "opencode": {
-  "unit": "/root-of-the-household/.config/systemd/user/retinue-opencode.service",
-  "env_file": "/root-of-the-household/.local/share/retinue/opencode/server-retinue/server.env"
  }
 }

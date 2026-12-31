@@ -1,17 +1,17 @@
 # ----------------------------------------------------------------------------
 #  FILE     oc_auth.py
-#  PURPOSE  Run `opencode auth ...` against the operator's server account,
+#  PURPOSE  Run `opencode auth ...` against the operator's OpenCode account,
 #           or against the delegation accounts of one provider.
 #  PART OF  retinue
 #  CREATED  2026-11-11
 # ----------------------------------------------------------------------------
-#  WHY      A provider key must land in the same login store the server and
+#  WHY      A provider key must land in the same login store the sessions and
 #           delegated runs read, and only the operator may type it.
 #  READ     The key is typed at OpenCode's hidden prompt. `--answer` would
 #           put it on a command line, so it is refused. Options (--root,
 #           --opencode-bin, --account, --org) go BEFORE the opencode args.
 #  READ     --account PROVIDER logs in the delegation accounts
-#           (`<provider>-<org>`) instead of the server's: by default every
+#           (`<provider>-<org>`) instead of the sessions': by default every
 #           org whose provider list names PROVIDER, one prompt each. Each
 #           account keeps its own store (design D6), so a key typed once
 #           cannot serve two orgs.
@@ -60,7 +60,7 @@ ANSWER_FLAG = "--answer"
 # --[ 1. invocation ]---------------------------------------------------------
 #
 # Pure part: argv and environment, nothing touches the disk. The env is the
-# server's, minus OPENCODE_SERVER_PASSWORD: a login needs no server.
+# account a session runs in: a login needs no server.
 
 
 def build_invocation(
@@ -74,7 +74,7 @@ def build_invocation(
 
     Args:
         args: the arguments for opencode, e.g. `auth login deepseek`.
-        account: the server account directory.
+        account: the sessions' account directory.
         config_file: the account's opencode.json.
         opencode_bin: path of the opencode executable.
         base_env: environment to take HOME and PATH from.
@@ -147,7 +147,7 @@ def _parse(argv: list[str] | None) -> tuple[argparse.Namespace, list[str]]:
     # No default: the instance's resolution runs after parsing, so --help works
     # on a machine where nothing resolves.
     parser.add_argument("--opencode-bin")
-    # A provider's delegation accounts instead of the server's.
+    # A provider's delegation accounts instead of the sessions'.
     parser.add_argument("--account", metavar="PROVIDER")
     parser.add_argument("--org", action="append", default=[])
     # Everything after the first non-option goes to opencode untouched.

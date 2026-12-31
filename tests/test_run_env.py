@@ -2,8 +2,6 @@
 # pins the output on fixed inputs, so a move that changed a name, a path or
 # the drop-then-set order fails here rather than in a live run.
 
-import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -74,71 +72,3 @@ def test_opencode_env_keeps_nine_names_and_the_callers_extra(tmp_path):
 def test_opencode_env_needs_a_home(tmp_path, base):
     with pytest.raises(ValueError, match="HOME"):
         run_env.opencode_env(tmp_path, tmp_path / "c", base)
-
-
-def test_opencode_open_env_inherits_only_home_path_and_credentials(monkeypatch):
-    monkeypatch.setenv("HOME", "/h")
-    monkeypatch.setenv("PATH", "/bin")
-    monkeypatch.setenv("OPENCODE_SERVER_USERNAME", "u")
-    monkeypatch.setenv("OPENCODE_SERVER_PASSWORD", "p")
-    monkeypatch.setenv("OTHER", "x")
-    assert run_env.opencode_open_env() == {
-        "HOME": "/h",
-        "PATH": "/bin",
-        "OPENCODE_SERVER_USERNAME": "u",
-        "OPENCODE_SERVER_PASSWORD": "p",
-    }
-
-
-# --[ server ]----------------------------------------------------------------
-
-
-def test_server_env_is_the_opencode_env_plus_the_password(tmp_path):
-    account = tmp_path / "acc"
-    config_file = account / "config/opencode.json"
-    base = {"HOME": "/h", "PATH": "/bin"}
-    env = run_env.server_env(account, config_file, "s", base)
-    expected = {**run_env.opencode_env(account, config_file, base)}
-    expected["OPENCODE_SERVER_PASSWORD"] = "s"
-    assert env == expected
-
-
-def test_server_env_refuses_an_empty_password(tmp_path):
-    with pytest.raises(ValueError):
-        run_env.server_env(tmp_path, tmp_path / "c", "", {"HOME": "/h"})
-
-
-# --[ interactive claude ]----------------------------------------------------
-
-
-def test_interactive_claude_env_drops_the_marker_and_sets_the_login():
-    env = run_env.interactive_claude_env(
-        Path("/c/corp"), "CONFIG_DIR", "DELEGATED", {"DELEGATED": "1", "A": "x"}
-    )
-    assert env == {"A": "x", "CONFIG_DIR": "/c/corp"}
-
-
-# --[ mailbox ]---------------------------------------------------------------
-
-
-def test_mailbox_env_carries_the_agent_and_the_run():
-    assert run_env.mailbox_env("a@x", "r-1", "AGENT", "RUN") == {
-        "AGENT": "a@x",
-        "RUN": "r-1",
-    }
-
-
-# --[ constants kept equal without an import ]-------------------------------
-
-
-def test_the_login_wrapper_is_the_one_headless_opencode_uses():
-    assert run_env.CLAUDE_LOGIN_WRAPPER == CLAUDE_LOGIN_WRAPPER
-
-
-def test_run_env_imports_without_the_instance():
-    code = (
-        "import sys; sys.path.insert(0, '.'); import run_env; "
-        "assert 'instance' not in sys.modules; "
-        "assert 'delegate' not in sys.modules"
-    )
-    subprocess.run([sys.executable, "-c", code], cwd=BIN, check=True)

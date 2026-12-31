@@ -25,6 +25,7 @@
     }
   },
   "repo_root": "~/repo",
+  "front_end": "t3code",
   "opencode": {
     "bin": null
   },

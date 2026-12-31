@@ -18,7 +18,9 @@ import notify
 import pytest
 from doctor_checks.notify import check_notify
 
-SERVER = "http://192.0.2.9:4096"
+FRONT = "http://192.0.2.9:3773"
+FRONT_END = {"address": FRONT + "/", "environment": "env 1"}
+FRONT_DATA = {"notify": {"front_end": FRONT_END}}
 # Fake credentials, fresh per run: only the fakes below ever see them.
 TOKEN = uuid.uuid4().hex
 PASSWORD = uuid.uuid4().hex
@@ -209,11 +211,12 @@ def world(tmp_path):
     out, clock = [], Clock()
 
     def make(notify_block=None, cwd=None):
-        full = dict(data, notify=notify_block) if notify_block is not None else data
+        full = data
+        if notify_block is not None:
+            full = dict(data, notify={"front_end": FRONT_END, **notify_block})
         (inst / "instance.json").write_text(json.dumps(full))
         return notify.Context(
-            inst, full, instance.Instance(inst), cwd or tmp_path, clock, SERVER,
-            out.append,
+            inst, full, instance.Instance(inst), cwd or tmp_path, clock, out.append,
         )  # fmt: skip
 
     write_secrets(ALL_SECRETS)
@@ -314,7 +317,7 @@ def test_ntfy_carries_title_priority_click_tags_and_token(world, http):
     ctx = world.make({"channels": {"ntfy": ntfy_block(http)}})
     code = send(
         ctx, "--level", "alert", "--kind", "check", "--id", "disk",
-        "--verdict", "NOTIFY", "--link", f"{SERVER}/session/ses_1",
+        "--verdict", "NOTIFY", "--link", f"{FRONT}/session/ses_1",
     )  # fmt: skip
     assert code == notify.EXIT_SENT
     assert world.out == ["ntfy sent"]
@@ -322,15 +325,15 @@ def test_ntfy_carries_title_priority_click_tags_and_token(world, http):
     assert path == "/rt"
     assert headers["Title"] == "Check disk: NOTIFY"
     assert headers["Priority"] == "5"
-    assert headers["Click"] == f"{SERVER}/session/ses_1"
+    assert headers["Click"] == f"{FRONT}/session/ses_1"
     assert headers["Tags"] == "alert,check"
     assert headers["Authorization"] == f"Bearer {TOKEN}"
 
 
 @pytest.mark.parametrize(
-    "link", ["https://evil.test/x", f"{SERVER}.evil.test/x", f"{SERVER}@evil.test"]
+    "link", ["https://evil.test/x", f"{FRONT}.evil.test/x", f"{FRONT}@evil.test"]
 )
-def test_a_link_outside_the_server_is_dropped(world, http, link):
+def test_a_link_outside_the_front_end_is_dropped(world, http, link):
     ctx = world.make({"channels": {"ntfy": ntfy_block(http)}})
     assert send(ctx, "--level", "info", "--link", link) == notify.EXIT_SENT
     assert "Click" not in http.requests[0][1]
@@ -406,12 +409,12 @@ def test_a_company_escalation_carries_pointers_only(world, http):
     send(
         ctx, "--level", "alert", "--kind", "escalation", "--id", "t-32",
         "--agent", "robot@acme", "--title", "Robot 7 lost", "--body", "the plan",
-        "--link", f"{SERVER}/s/ses_9",
+        "--link", f"{FRONT}/s/ses_9",
     )  # fmt: skip
     _, headers, body = http.requests[0]
     assert headers["Title"] == "Escalation from robot@acme, t-32"
     assert body.decode() == "Escalation from robot@acme, t-32"
-    assert headers["Click"] == f"{SERVER}/s/ses_9"
+    assert headers["Click"] == f"{FRONT}/s/ses_9"
 
 
 def test_an_approved_personal_routine_carries_its_text_cut(world, http):
@@ -801,46 +804,27 @@ REAL_NOTIFY = notify.notify
 REAL_SPAWN_SEND = notify.spawn_send
 
 
-def test_no_link_template_means_no_link():
-    assert notify.session_link({}, SERVER, "ses_1") == ""
-    assert notify.session_link({"notify": {"link": ""}}, SERVER, "ses_1") == ""
-
-
-def test_the_link_template_fills_server_session_and_directory():
-    data = {"notify": {"link": "{server}/{directory_b64}/session/{session}"}}
-    link = notify.session_link(data, SERVER + "/", "ses_1", "/srv/x")
-    encoded = base64.urlsafe_b64encode(b"/srv/x").decode().rstrip("=")
-    assert link == f"{SERVER}/{encoded}/session/ses_1"
-
-
-def test_a_link_template_pointing_elsewhere_is_dropped():
-    data = {"notify": {"link": "https://evil.test/{session}"}}
-    assert notify.session_link(data, SERVER, "ses_1") == ""
-
-
-FRONT = "http://100.64.0.1:3773"
-FRONT_DATA = {"notify": {"front_end": {"address": FRONT + "/", "environment": "env 1"}}}
+def test_without_a_front_end_there_is_no_link():
+    assert notify.front_end_link({}, "ses_1") == ""
+    assert not notify.link_ok(f"{FRONT}/env/x", {})
 
 
 def test_a_known_thread_links_to_the_front_end_thread(monkeypatch):
     import front_end
 
     monkeypatch.setattr(front_end, "thread_of", lambda s: {"ses_1": "mcp:ab-12"}.get(s))
-    link = notify.session_link(FRONT_DATA, SERVER, "ses_1")
+    link = notify.front_end_link(FRONT_DATA, "ses_1")
     # The web route drops the CLI's `mcp:` prefix (probe 1.2: the address
     # bar shows the bare uuid).
     assert link == f"{FRONT}/env%201/ab-12"
-    assert notify.link_ok(link, SERVER, FRONT_DATA)
+    assert notify.link_ok(link, FRONT_DATA)
 
 
 def test_an_unknown_thread_links_to_the_front_end(monkeypatch):
     import front_end
 
     monkeypatch.setattr(front_end, "thread_of", lambda s: None)
-    assert notify.session_link(FRONT_DATA, SERVER, "ses_2") == FRONT
-    # The front-end wins over the template, and needs no server.
-    data = {"notify": {**FRONT_DATA["notify"], "link": "{server}/session/{session}"}}
-    assert notify.session_link(data, None, "ses_2") == FRONT
+    assert notify.front_end_link(FRONT_DATA, "ses_2") == FRONT
 
 
 def test_a_thread_id_without_a_prefix_is_used_as_it_is():

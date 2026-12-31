@@ -10,8 +10,7 @@
 #           Nothing is re-rendered, so a rollback can't fail half-way.
 #  READ     release.json (release.py) records the adopted version and the
 #           history; install.py makes a version folder when it is missing.
-#           Restarts only on --restart; the OpenCode server unit needs
-#           --restart-server too, because restarting it ends live sessions.
+#           Restarts only on --restart.
 #  GOTCHA   A failed canary leaves `current` and release.json untouched.
 #           The gate and the engine must agree: the engine's gate.pin.json
 #           names the gate version it works with. An engine that moves the
@@ -26,7 +25,7 @@ Usage:
     python3 bin/adopt.py <product> --previous   # flip back to the last adopted
     python3 bin/adopt.py <product> --dev <dir>  # run a checkout on purpose
     python3 bin/adopt.py <product> --no-dev     # back to the adopted version
-  options: --opt DIR --source DIR --restart [--restart-server]
+  options: --opt DIR --source DIR --restart
 """
 
 from __future__ import annotations
@@ -47,12 +46,11 @@ import product
 import release
 
 ENGINE_DIR = Path(__file__).resolve().parent.parent
-SERVER_UNIT = product.unit("opencode.service")
 # The units that load a product's code and must restart to run a new version.
 # Timers and per-run job units start fresh each time and need nothing.
 UNITS = {
-    "engine": [SERVER_UNIT],
-    "gate": [SERVER_UNIT],
+    "engine": [],
+    "gate": [],
     "pets": [product.unit("pets-pulse.service")],
     "cast": [],
 }
@@ -246,13 +244,10 @@ def flip(link: Path, version: str) -> None:
     os.replace(tmp, link)
 
 
-def restart(units: list, allow_server: bool, run=subprocess.run) -> list:
-    """Restart units; the server only when allowed. Returns lines to show."""
+def restart(units: list, run=subprocess.run) -> list:
+    """Restart units. Returns lines to show."""
     lines = []
     for unit in units:
-        if unit == SERVER_UNIT and not allow_server:
-            lines.append(f"not restarted (ends live sessions): systemctl --user restart {unit}")  # fmt: skip
-            continue
         done = run(["systemctl", "--user", "restart", unit], check=False, capture_output=True, text=True)  # fmt: skip
         lines.append(f"restarted {unit}" if done.returncode == 0 else f"restart {unit} failed: {done.stderr.strip()}")  # fmt: skip
     return lines
@@ -401,7 +396,6 @@ def main(argv: list | None = None) -> int:
     parser.add_argument("--opt", type=Path)
     parser.add_argument("--source", type=Path)
     parser.add_argument("--restart", action="store_true")
-    parser.add_argument("--restart-server", action="store_true")
     parser.add_argument("--with-gate", metavar="VERSION")
     args = parser.parse_args(argv)
     if args.with_gate and (args.product != "engine" or not args.version):
@@ -427,7 +421,7 @@ def main(argv: list | None = None) -> int:
         return 1
     units = UNITS[args.product]
     if units and args.restart:
-        print("\n".join(restart(units, args.restart_server)))
+        print("\n".join(restart(units)))
     elif units:
         print("restart to run it: " + ", ".join(units) + " (--restart)")
     return 0

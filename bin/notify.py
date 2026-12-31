@@ -33,13 +33,12 @@
 #           only. `notify.approvals.*` covers every org without its own
 #           entry; a named entry wins, so one org can stay pointers-only.
 #           `secret` is never sent, whatever the approvals say.
-#  GOTCHA   --link is kept only when it is under the OpenCode server's URL
-#           (oc_service.server_url()); anything else is dropped and the drop
-#           recorded, so a caller cannot point the Click elsewhere.
+#  GOTCHA   --link is kept only when it is under the front-end's address;
+#           anything else is dropped and the drop recorded, so a caller cannot
+#           point the Click elsewhere.
 #  READ     Engine code calls notify() (in process, outcome for the run
 #           record) or spawn_send() (detached), never main(). Session links
-#           come from the optional `notify.link` template ({server},
-#           {session}, {directory_b64}); with none, there is no link (D5).
+#           come from `notify.front_end`; with none, there is no link.
 # ----------------------------------------------------------------------------
 """Send a notification to the operator through the configured channels.
 
@@ -54,7 +53,6 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import base64
 import configparser
 import json
 import os
@@ -71,7 +69,6 @@ from pathlib import Path
 import front_end
 import instance
 import notify_channels
-import oc_service
 import state_paths
 from notify_channels import Rendered
 
@@ -183,8 +180,6 @@ def read_settings(data: dict) -> Settings:
     approvals = block.get("approvals") or {}
     if not isinstance(approvals, dict):
         raise NotifyError("notify.approvals must be an object")
-    if not isinstance(block.get("link", ""), str):
-        raise NotifyError("notify.link must be a string")
     front = block.get("front_end")
     if front is not None and (
         not isinstance(front, dict)
@@ -310,10 +305,10 @@ def front_end_address(data) -> str | None:
     return None
 
 
-def link_ok(link: str, server: str | None, data=None) -> bool:
-    """A link is kept only under the OpenCode server's URL or the front-end's
-    operator-set address (front-end-delivery D5)."""
-    return _under(link, server) or _under(link, front_end_address(data))
+def link_ok(link: str, data=None) -> bool:
+    """A link is kept only under the front-end's operator-set address
+    (front-end-delivery D5)."""
+    return _under(link, front_end_address(data))
 
 
 def web_thread_id(thread: str) -> str:
@@ -456,7 +451,6 @@ class Context:
     loaded: instance.Instance | None
     cwd: Path
     now: Callable[[], datetime]
-    server: str | None
     out: Callable[[str], None]
 
 
@@ -512,10 +506,10 @@ def send(ctx: Context, args: argparse.Namespace) -> int:
     link = args.link or ""
     if not link and args.kind == "devtask" and args.id:
         session = devtask_session(ctx.home, args.id)
-        link = session_link(ctx.data, ctx.server, session) if session else ""
+        link = front_end_link(ctx.data, session) if session else ""
     extra = {}
-    if link and not link_ok(link, ctx.server, ctx.data):
-        ctx.out("link dropped: not under the OpenCode server's or front-end's URL")
+    if link and not link_ok(link, ctx.data):
+        ctx.out("link dropped: not under the front-end's URL")
         link, extra = "", {"link_dropped": True}
     event = Event(
         args.level, token(args.kind), token(args.id), token(args.verdict), token(args.agent),
@@ -611,31 +605,6 @@ def devtask_session(home: Path, task_id: str) -> str:
     return session if isinstance(session, str) else ""
 
 
-def session_link(data: dict, server: str | None, session: str, directory=None) -> str:
-    """The session's link: its front-end thread when `notify.front_end` is set
-    (front-end-delivery D5), else the operator's `notify.link` template, or "".
-
-    The server's route format is unconfirmed (self-notify D5): without a
-    template there is no link. Plain replacement, not str.format: the
-    template is the operator's, but attribute lookups have no place in it.
-    """
-    front = front_end_link(data, session)
-    if front:
-        return front
-    template = (
-        (data.get("notify") or {}).get("link") if isinstance(data, dict) else None
-    )
-    if not isinstance(template, str) or not template or not server or not session:
-        return ""
-    encoded = base64.urlsafe_b64encode(str(directory or "").encode()).decode()
-    link = (
-        template.replace("{server}", server.rstrip("/"))
-        .replace("{session}", session)
-        .replace("{directory_b64}", encoded.rstrip("="))
-    )
-    return link if link_ok(link, server) else ""
-
-
 def summarize(code: int, lines: list[str]) -> str:
     """One line for a run record from send's exit code and output."""
     if code == EXIT_SENT:
@@ -663,7 +632,6 @@ def notify(
     title: str = "",
     body: str = "",
     session: str = "",
-    directory=None,
     ctx: Context | None = None,
 ) -> Outcome:
     """Send in process; never raises. The link is built from `session`."""
@@ -675,7 +643,7 @@ def notify(
         args = argparse.Namespace(
             level=level, kind=kind, id=id, verdict=verdict, agent=agent,
             title=title, body=body,
-            link=session_link(ctx.data, ctx.server, session, directory),
+            link=front_end_link(ctx.data, session) if session else "",
         )  # fmt: skip
         code = send(ctx, args)
     except (NotifyError, instance.InstanceError, OSError, ValueError) as exc:
@@ -766,7 +734,7 @@ def make_context(home: Path | None = None) -> Context:
         loaded = None  # a broken roster leaves the org unknown: pointers only
     return Context(
         home, data, loaded, Path.cwd(), lambda: datetime.now(timezone.utc),
-        oc_service.server_url(), print,
+        print,
     )  # fmt: skip
 
 

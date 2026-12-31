@@ -4,8 +4,8 @@
 #  PART OF  retinue
 #  CREATED  2026-10-17
 # ----------------------------------------------------------------------------
-#  WHY      A headless run can't reach the phone; a session on the OpenCode
-#           server can. So the timer opens a session (start), the session
+#  WHY      A headless run can't reach the phone; a front-end session
+#           can. So the timer opens a session (start), the session
 #           calls back here for the deterministic parts (gather, commit),
 #           and only ranking and wording are left to the model.
 #  READ     Sources, prompts and the budget label come from the
@@ -22,7 +22,7 @@
 #           action is bin/notify.py (the instance prompt's $notify_ready or
 #           $notify_failed); a brief that cannot start is notified by start()
 #           itself (self-notify D4).
-#  READ     The brief and the check reports open on the OpenCode server
+#  READ     The brief and the check reports open as front-end sessions
 #           (design D10 of delegation-on-opencode).
 # ----------------------------------------------------------------------------
 """Weekday morning brief.
@@ -276,10 +276,10 @@ PREFERENCES_MISSING_PROMPT = (
 # --[ 3b. orchestrator sessions ]----------------------------------------------
 #
 # The brief and a check's report are sessions of the orchestrator the operator
-# answers on the phone. On OpenCode they open on the server through spawn's
-# OpenCode path, in the instance folder, booked in spawned.json with their
-# provider and model so the spend is priced and `spawn.py close` ends them.
-# The server's plugin is the gate; there is no per-session tool list.
+# answers on the phone. They open through spawn's OpenCode path, in the
+# instance folder, booked in spawned.json with their provider and model so the
+# spend is priced and `spawn.py close` ends them. The plugin is the gate;
+# there is no per-session tool list.
 
 
 def orchestrator_record() -> tuple[str, dict]:
@@ -288,26 +288,11 @@ def orchestrator_record() -> tuple[str, dict]:
     return agent_id, INSTANCE.roster["agents"].get(agent_id, {})
 
 
-def server_address() -> str:
-    """The installed OpenCode server's URL.
-
-    Raises:
-        BriefError: no server is installed.
-    """
-    import oc_service  # only the server path needs it
-
-    url = oc_service.session_host()
-    if url is None:
-        raise BriefError("No OpenCode server is installed; the session cannot open.")
-    return url
-
-
 def open_server_session(title: str, message: str) -> str:
-    """Open a titled orchestrator session on the server; return its id.
+    """Open a titled orchestrator session; return its id.
 
     Raises:
-        BriefError: no server, or the provider order, the budget or the
-            server refused.
+        BriefError: the provider order, the budget or the front-end refused.
     """
     agent_id, agent = orchestrator_record()
     org = agent.get("org") or agent_id.rpartition("@")[2]
@@ -317,9 +302,8 @@ def open_server_session(title: str, message: str) -> str:
     try:
         provider, model = checked_opencode_choice(INSTANCE.roster, agent_id, agent)
         session_id = open_opencode_session(
-            agent, agent_id, INSTANCE_HOME, title, message, server_address(),
-            model=model,
-        )  # fmt: skip
+            agent, agent_id, INSTANCE_HOME, title, message, model=model
+        )
         record(
             session_id, session_name(agent_id, title), str(INSTANCE_HOME),
             provider, model, agent=agent_id, org=org,
@@ -375,7 +359,6 @@ def start(now: datetime) -> str | None:
         outcome = notify.notify(
             "action", kind="brief", id=BRIEF_ID, verdict="failed",
             agent=INSTANCE.orchestrator["id"], session=session_id,
-            directory=INSTANCE_HOME,
         )  # fmt: skip
         runs[key]["notified"] = outcome.note
     save_json(RUNS_PATH, runs)

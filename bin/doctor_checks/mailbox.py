@@ -2,7 +2,7 @@ import mailbox
 import sqlite3
 import time
 
-import oc_service
+import records_client
 
 from .core import AMBER, GREEN, RED, Context, Result, read_json, state_root
 
@@ -72,10 +72,7 @@ def check_mailbox(ctx: Context) -> list:
 def _server_sessions(ctx: Context) -> list:
     if ctx.server_sessions is not None:
         return ctx.server_sessions()
-    client = oc_service.server_client()
-    if client is None:
-        raise RuntimeError("no server installed")
-    return client.list_sessions()
+    return records_client.RecordsClient(ctx.loaded).list_sessions()
 
 
 def _idle_mail_sessions(ctx: Context) -> list:
@@ -101,7 +98,7 @@ def _idle_mail_sessions(ctx: Context) -> list:
             "mailbox", AMBER,
             f"{len(old)} session(s) opened by mail over a day ago; idle state "
             f"unknown ({exc})",
-            fix="start the server, then run the doctor again",
+            fix="check the session records, then run the doctor again",
         )]  # fmt: skip
     idle = []
     for sid, entry in sorted(old.items()):

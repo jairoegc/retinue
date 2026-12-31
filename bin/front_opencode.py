@@ -7,7 +7,7 @@
 # ----------------------------------------------------------------------------
 #  WHY      The front-end manages the only OpenCode server (est-6 D1). This
 #           sets the pinned binary, the account, the plugins and the outer box
-#           that oc_serve.py sets today, and execs.
+#           (oc_serve.py), and execs.
 #  READ     Arguments and the front-end's own OpenCode variables (its server
 #           password, its config) pass through; ours outrank its config.
 #  GOTCHA   stdout belongs to the front-end, which reads it. Refusals go to
@@ -29,11 +29,8 @@ import session_shell
 from headless_opencode import DEFAULT_ACCOUNTS_ROOT
 from opencode_gate import DEFAULT_PLUGIN_DIR, RETINUE_PLUGIN_DIR
 
-# Its own account while our server unit still runs: two servers never share a
-# database.
-ACCOUNT = "front"
 CONTENT = "OPENCODE_CONFIG_CONTENT"
-# 2.x reads the first; the second is what our own unit sets.
+# 2.x reads the first; earlier versions the second.
 FRONT_END_PREFIXES = ("OPENCODE_PASSWORD", "OPENCODE_SERVER_")
 VERSION_SECONDS = 30
 EXIT_REFUSED = 1
@@ -92,7 +89,6 @@ def prepare(args: list, base: Mapping[str, str], root: Path = DEFAULT_ACCOUNTS_R
         loaded.roster,
         DEFAULT_PLUGIN_DIR,
         loaded.shared_config(),
-        name=ACCOUNT,
     )
     env = environment(base, account, config_file)
     orgs = session_shell.boxed_orgs(loaded)

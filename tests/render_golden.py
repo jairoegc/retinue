@@ -22,7 +22,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "bin"))
 
 import brief
 import delegate
-import oc_service
 import runtime
 import schedule
 import spawn
@@ -52,8 +51,6 @@ def captured_sessions() -> list:
         return "sess0001"
 
     brief.open_server_session = fake_open
-    oc_service.server_client = lambda: None
-    oc_service.server_url = lambda: None
     spawn.record = lambda *args, **kwargs: None
     return seen
 

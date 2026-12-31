@@ -1,14 +1,12 @@
 import shutil
 import socket
-import time
 from pathlib import Path
 
 import front_end
 
-from .core import AMBER, GREEN, RED, Context, Result
+from .core import GREEN, RED, Context, Result
 
 AREA = "front-end"
-WEEK_SECONDS = 7 * 24 * 3600
 # Where the operator copies the instance's policy (needs sudo once).
 SYSTEM_POLICY = Path("/etc/t3code/policy.json")
 # The service's own default; `services/t3code/port` overrides it. It binds
@@ -34,27 +32,30 @@ def service_result(services: Path) -> Result:
     if service_up(port):
         return Result(AREA, GREEN, f"T3 Code service answers on {SERVICE_HOST}:{port}")
     return Result(
-        AREA, AMBER,
-        f"no T3 Code service on {SERVICE_HOST}:{port}: every open falls back to the server",
+        AREA, RED,
+        f"no T3 Code service on {SERVICE_HOST}:{port}: no session can open",
         fix="t3 service install, from a plain terminal",
     )  # fmt: skip
 
 
 def check_front_end(ctx: Context) -> list:
-    """The front-end the instance names: pin, policy, recent fallbacks.
+    """The front-end the instance names: CLI, pin, policy, service.
 
     Reads files and connects to the service's port; it never runs the
-    front-end's CLI. Opens that failed anyway show as fallbacks.
+    front-end's CLI.
     """
     chosen = front_end.configured(ctx.loaded.data)
     if chosen is None:
-        return [Result(AREA, GREEN, "no front-end: sessions open on the server")]
+        return [Result(
+            AREA, RED, "no front_end in the instance: no session can open",
+            fix='set `front_end` to "t3code" in instance.json',
+        )]  # fmt: skip
     results = []
     if shutil.which("t3"):
         results.append(Result(AREA, GREEN, "t3 on PATH"))
     else:
         results.append(Result(
-            AREA, RED, "front_end is t3code but t3 is not installed: every open falls back",
+            AREA, RED, "front_end is t3code but t3 is not installed: no session can open",
             fix="install the pinned T3 Code CLI from a plain terminal",
         ))  # fmt: skip
     pin = front_end.pinned_version(ctx.home)
@@ -62,22 +63,11 @@ def check_front_end(ctx: Context) -> list:
         results.append(Result(AREA, GREEN, f"pinned T3 Code {pin}"))
     else:
         results.append(Result(
-            AREA, RED, "no services/t3code/version in the instance: every open falls back",
+            AREA, RED, "no services/t3code/version in the instance: no session can open",
             fix="record the pinned version in services/t3code/version",
         ))  # fmt: skip
     results.append(policy_result(ctx.home / "services" / "t3code" / "policy.json"))
     results.append(service_result(ctx.home / "services" / "t3code"))
-    since = time.time() - WEEK_SECONDS
-    fallbacks = front_end.fallbacks_since(since)
-    if fallbacks:
-        last = fallbacks[-1].get("reason", "")
-        results.append(Result(
-            AREA, AMBER,
-            f"{len(fallbacks)} open(s) fell back to the server this week; last: {last}",
-            fix=f"see {front_end.FALLBACKS_FILE}",
-        ))  # fmt: skip
-    else:
-        results.append(Result(AREA, GREEN, "no fallbacks this week"))
     return results
 
 

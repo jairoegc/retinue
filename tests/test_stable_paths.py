@@ -9,9 +9,10 @@ from types import SimpleNamespace
 import gate_policy
 import instance
 import link_skills
-import oc_service
+import mail_deliver
 import pytest
 import release
+import session_spend
 
 ENTRY = {"commit": "c" * 40}
 
@@ -94,23 +95,17 @@ def test_link_agent_writes_current_and_relinks_a_resolved_link(tmp_path, adopted
 
 
 def test_units_name_current(tmp_path, adopted, monkeypatch):
-    fake = SimpleNamespace(home=adopted["home"], data={})
-    monkeypatch.setattr(oc_service.instance, "current", lambda: fake)
-    oc_service.install(
-        root=tmp_path / "accounts",
-        hostname="192.0.2.9",
-        opencode_bin="/opt/opencode/bin/opencode",
-        unit_dir=tmp_path / "units",
-        password="x",
-        runner=lambda argv, **kw: None,
-    )
+    fake = SimpleNamespace(home=adopted["home"], data={}, unit_prefix=lambda: "acme")
+    monkeypatch.setattr(instance, "current", lambda: fake)
+    units = tmp_path / "units"
+    session_spend.install(units, lambda argv, **kw: None)
+    mail_deliver.install(fake, units, lambda argv, **kw: None)
     bin_dir = adopted["current"] / "bin"
     for unit, script in (
-        (oc_service.UNIT_NAME, "oc_serve.py"),
-        (oc_service.HEALTH_UNIT, "oc_service.py"),
-        (oc_service.SPEND_UNIT, "session_spend.py"),
+        (session_spend.SERVICE_UNIT, "session_spend.py"),
+        ("acme-mail.service", "mail_deliver.py"),
     ):
-        assert f"{bin_dir / script}" in (tmp_path / "units" / unit).read_text()
+        assert f"{bin_dir / script}" in (units / unit).read_text()
 
 
 def test_the_gate_policy_names_the_engine_through_current(adopted):

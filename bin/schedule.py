@@ -421,7 +421,7 @@ def notify_finding(job_id: str, job: dict, finding: str, session_id: str) -> str
     outcome = notify.notify(
         REPORT_LEVELS.get(verdict, "action"),
         kind=job["kind"], id=job_id, verdict=verdict.upper(), agent=agent,
-        body=body, session=session_id, directory=INSTANCE_HOME,
+        body=body, session=session_id,
     )  # fmt: skip
     logger.info("Job %s: notification %s", job_id, outcome.note)
     return outcome.note

@@ -22,18 +22,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 - **Renaming a session raises no card again** on OpenCode 2.6.7 (gate 0.3.7).
 - **`bin/front_opencode.py`: the OpenCode a front-end starts itself** (EST-6
   2.1): pinned version, gate and plugins, account and outer box, or nothing.
-  Not wired up yet.
 - **Every root session leaves a record** (folder, title, busy) that can be
   read with OpenCode off (EST-6 2.2).
 - **Mail delivered from the host** through the front-end's threads
-  (`bin/mail_deliver.py`, EST-6 2.3), with its user units. Nothing installs
-  them yet.
-- **Open, send and close with no server of ours** (`front_end.py`, EST-6 2.4),
-  beside today's path, which is unchanged.
-- **A switch, off by default: `opencode.managed_by: "front-end"`** (EST-6 3).
-  On, the engine lists, opens and closes sessions from their records, the
-  plugin only shows mail counts, the host delivers, and the doctor checks the
-  wrapper instead of the server unit.
+  (`bin/mail_deliver.py`, EST-6 2.3). `mail_deliver.py install` installs its
+  user units, and `session_spend.py install` the spend timer.
 - **Engine commands work from a boxed session** (EST-11): an agent whose repo
   the box hides no longer refuses the whole instance.
 - **The caller's org has a say in the provider**: `delegate` and `spawn` from
@@ -57,7 +50,6 @@ versions follow [Semantic Versioning](https://semver.org/).
 - **One work item flow (EST-30).** `bin/workflow.py start|status|ready|release`,
   `devtask.py start --item`, a session rule block from `orgs.<org>.workflow`,
   and the doctor's `flow` area. An org without `workflow` works as before.
-- **`bin/oc_api_canary.py`** checks the server API on an OpenCode version.
 - **OpenCode automations are off** in every config the engine writes (EST-29).
 - **`notify.approvals.*` covers every org.** A named org entry wins, so one
   org can stay pointers-only after the wildcard opens the rest. The operator
@@ -71,6 +63,24 @@ versions follow [Semantic Versioning](https://semver.org/).
   service takes the fixed port 49374 whatever the account, so the second
   account's login found the first account's service there and exited 1.
   One command now covers every org.
+
+### Removed
+
+- **Retinue runs no OpenCode server of its own** (EST-6 4.3). Sessions open,
+  wake and close only through the front-end. Gone: the server unit, its health
+  check and timer, the server password, the HTTP client, the fallback to the
+  server, `bin/oc_service.py`, `bin/oc_api_canary.py`, `spawn.py --server`,
+  `adopt.py --restart-server`, the `notify.link` template and the
+  `opencode` key of the annotations file.
+- **`opencode.managed_by` is gone.** An instance that still carries it loads
+  and ignores it.
+- **A summon with no task or greeting is refused**: a thread needs a first
+  message.
+
+To upgrade an instance that ran the server: set `front_end`, point the
+front-end's OpenCode provider at `bin/front_opencode.py`, and run
+`openspec/changes/est-6-t3-only-server/cleanup.sh` once from a terminal
+outside any session.
 
 ### Fixed
 

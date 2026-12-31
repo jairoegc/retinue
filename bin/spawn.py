@@ -5,18 +5,18 @@
 #  CREATED  2026-10-17
 # ----------------------------------------------------------------------------
 #  WHY      The phone can't name sessions or start them in an agent's repo
-#           with a task. The OpenCode server's API can.
+#           with a task. A front-end thread can.
 #  READ     Delegation (delegate.py) stays the default; this runs only when
 #           the operator asks to talk to an agent or repo directly.
-#  GOTCHA   A hand-off opens a new server session that restates the
+#  GOTCHA   A hand-off opens a new session that restates the
 #           delegated answer, and drops the delegated id from sessions.json:
 #           a later `delegate.py --resume` must not continue a handed-off run.
 # ----------------------------------------------------------------------------
 """Sessions the operator talks to directly, opened by the orchestrator.
 
 Usage:
-    python3 bin/spawn.py open <agent|repo-path> "<title>" "<task>" [--server <url>]
-    python3 bin/spawn.py handoff <agent> "<title>" "<answer>" [--server <url>]
+    python3 bin/spawn.py open <agent|repo-path> "<title>" "<task>"
+    python3 bin/spawn.py handoff <agent> "<title>" "<answer>"
     python3 bin/spawn.py plan <agent|repo-path> "<title>"
     python3 bin/spawn.py record <session-id> --name "<title>" --cwd "<dir>"
     python3 bin/spawn.py list
@@ -209,64 +209,51 @@ def open_opencode_session(
     cwd: Path,
     title: str,
     task: str | None,
-    server: str,
     model: str | None = None,
 ) -> str:
-    """Open a titled session on the installed server; return its id at once.
+    """Open a titled session as a front-end thread; return its id.
 
-    `server` is the caller's address for the same server, used in errors
-    only; the client reads the address and the password from the unit.
     `agent` is the roster record, {} for a plain folder: `model` then names
     the model.
 
     Raises:
-        DelegationError: no task, no installed server, or a step failed.
+        DelegationError: no task, no front-end, or the opening failed.
     """
     if not task:
         raise DelegationError("An OpenCode session needs a first message (the task).")
-    import oc_service
-
-    client = oc_service.server_client()
-    if client is None:
-        raise DelegationError(
-            f"No OpenCode server is installed; {label} cannot open a session."
-        )
     import front_end
 
+    if front_end.configured(INSTANCE.data) is None:
+        raise DelegationError(
+            f"The instance names no front_end; {label} cannot open a session."
+        )
     name = session_name(label, title)
-    chosen = front_end.configured(INSTANCE.data)
-    t3 = front_end.T3Code.installed(INSTANCE_HOME) if chosen else None
     try:
-        opened = front_end.open_session(
-            chosen,
-            client,
+        opened = front_end.open_managed(
+            INSTANCE,
             cwd,
             name,
             model or agent["model"],
             task,
             folder_rules_text(cwd),
-            t3=t3,
         )
     except RuntimeError as exc:
-        raise DelegationError(
-            f"Could not open an OpenCode session on {server}: {exc}"
-        ) from exc
-    logger.info(
-        "Opened OpenCode session %s as %r via %s", opened.session_id, name, opened.via
-    )
+        raise DelegationError(f"Could not open an OpenCode session: {exc}") from exc
+    logger.info("Opened OpenCode session %s as %r", opened.session_id, name)
     return opened.session_id
 
 
 # --[ 2c. plan and record ]----------------------------------------------------
 #
-# Two verbs for the summon tool that runs inside the server plugin. `plan`
+# The verbs of the summon tool that runs inside the OpenCode plugin. `plan`
 # answers every policy question and touches no network and no account folder;
-# `record` is the only writer of the registry line. The plugin is transport.
+# `start` opens the thread; `record` is the only writer of the registry line.
+# The plugin is transport.
 
 
 SESSION_ID_PATTERN = re.compile(r"^ses_[A-Za-z0-9]+$")
 OPENCODE_PREFIX = "ses_"
-# A subscription agent may name no model: the server still needs one, and
+# A subscription agent may name no model: a thread still needs one, and
 # guessing a paid provider here would bill an org that never approved it.
 DEFAULT_MODELS = {SUBSCRIPTION: "claude-agent/sonnet"}
 
@@ -458,44 +445,28 @@ def plan(
         "provider": provider,
         "model": model,
         "tier": chosen.tier if chosen is not None else None,
-        # The plugin then opens through `spawn.py start` (t3code-front-end).
-        **({"front_end": front} if (front := _front_end_name()) else {}),
         **extra,
     }
-
-
-def _front_end_name() -> str | None:
-    import front_end
-
-    return front_end.configured(INSTANCE.data)
 
 
 def start(directory: str, name: str, model: str, text: str) -> dict:
     """Open a planned session as a front-end thread, for the plugin.
 
     The plugin has already planned it (`plan`) and defused the text. Returns
-    `{session, thread}`, `{fallback: reason}` when the plugin should create
-    it itself, or `{error: reason}` when nothing may be opened now.
+    `{session, thread}`, or `{error: reason}` when nothing was opened (or the
+    thread started and its session never appeared).
     """
     import front_end
-    import oc_service
 
     if front_end.configured(INSTANCE.data) is None:
-        return {"fallback": "no front-end is configured"}
+        return {"error": "the instance names no front_end"}
     if not text.strip():
-        return {"fallback": "a thread needs a first message"}
-    client = oc_service.server_client()
-    if client is None:
-        return {"fallback": "no OpenCode server is installed"}
-    t3 = front_end.T3Code.installed(INSTANCE_HOME)
+        return {"error": "a thread needs a first message"}
     try:
-        got = front_end.start_thread(client, Path(directory), name, model, text, t3)
+        opened = front_end.open_managed(INSTANCE, Path(directory), name, model, text)
     except RuntimeError as exc:
         return {"error": str(exc)}
-    if isinstance(got, str):
-        front_end.note_fallback(name, got, time.time(), False)
-        return {"fallback": got}
-    return {"session": got.session_id, "thread": got.thread_id}
+    return {"session": opened.session_id, "thread": opened.thread_id}
 
 
 def record(
@@ -533,8 +504,8 @@ def record(
         "org": org,
         "cwd": str(folder),
         "opened_at": time.time(),
-        # Kept because the server's session list carries cost but no model,
-        # and the spend recorder needs both to price the delta.
+        # Kept because the session list carries cost but no model, and the
+        # spend recorder needs both to price the delta.
         "provider": provider,
         "model": model,
     }
@@ -585,51 +556,33 @@ def save_spawned(spawned: dict) -> None:
 
 
 def live_sessions(read_opencode=None) -> dict:
-    """Live sessions by id, from the OpenCode server's session list."""
-    live = {}
+    """Live sessions by id, from their records."""
     if read_opencode is None:
         import opencode_sessions
 
-        read_opencode = opencode_sessions.read_from_unit
-    sessions, error = read_opencode(time.time())
-    if error:
-        logger.warning("OpenCode sessions unreadable: %s", error)
-    for session in sessions:
-        live[session.session_id] = {"id": session.session_id, "status": session.state}
-    return live
+        read_opencode = opencode_sessions.read
+    return {
+        session.session_id: {"id": session.session_id, "status": session.state}
+        for session in read_opencode(time.time())
+    }
 
 
 def close_opencode(session_id: str) -> str:
-    """Delete one OpenCode session this orchestrator opened.
+    """Close one OpenCode session this orchestrator opened.
 
     Raises:
-        DelegationError: the id is not ours, or the server refuses.
+        DelegationError: the id is not ours.
     """
     if not ours(session_id):
         raise DelegationError(
             f"{session_id} is not a session this orchestrator opened; close it in the UI"
         )
-    # Imported here: the server client is only needed for this one verb.
     import front_end
-    import oc_service
 
     # The thread stays in T3 Code (no CLI verb removes it); only its link goes.
-    thread_note = front_end.close_thread(session_id)
+    thread_note = front_end.close_managed(INSTANCE, session_id)
     if thread_note:
         logger.info("%s: %s", session_id, thread_note)
-
-    client = oc_service.server_client()
-    if client is None:
-        raise DelegationError("no OpenCode server is installed")
-    try:
-        client.remove_session(session_id)
-    except RuntimeError as exc:
-        # Deleted in the UI first: the session is gone, so the only work left
-        # is the registry line. 404 is the server saying "already gone".
-        if "404" not in str(exc):
-            raise
-        forget(session_id)
-        return f"{session_id} was already gone; its registry line is removed"
     forget(session_id)
     return f"Closed {session_id}"
 
@@ -643,8 +596,8 @@ def close(session_ids: list) -> None:
             # at the end of the loop puts the line back.
             spawned.pop(str(session_id), None)
             continue
-        # A line left from before the cutover names a Claude session no
-        # server holds: only the registry line is left to remove.
+        # A line left from before the cutover names a Claude session: only
+        # the registry line is left to remove.
         spawned.pop(session_id, None)
         logger.info("Forgot %s: not an OpenCode session", session_id)
     save_spawned(spawned)
@@ -654,9 +607,9 @@ def close(session_ids: list) -> None:
 
 
 def checked_opencode_model(roster: dict, label: str, agent: dict) -> str:
-    """The model a session opened on the server runs, after every refusal.
+    """The model an opened session runs, after every refusal.
 
-    The server bills the run, so the agent's tier model goes through the
+    The run is billed, so the agent's tier model goes through the
     provider order and the monthly budget exactly as a delegation's does.
     """
     return checked_opencode_choice(roster, label, agent)[1]
@@ -665,7 +618,7 @@ def checked_opencode_model(roster: dict, label: str, agent: dict) -> str:
 def checked_opencode_choice(
     roster: dict, label: str, agent: dict, tier: str | None = None
 ) -> tuple[str, str]:
-    """(provider, model) a server session runs, after every refusal.
+    """(provider, model) an opened session runs, after every refusal.
 
     `tier` overrides the agent's own for this session only (a dev task's
     `--tier`). The provider is returned too, for a registry line the spend
@@ -702,15 +655,14 @@ def open_session(
     target: str,
     title: str,
     task: str | None,
-    server: str | None = None,
 ) -> str:
-    """Open a named session on the server in an agent's repo or a folder.
+    """Open a named session in an agent's repo or a folder.
 
     A plain folder has no roster record: it runs the subscription's default
     model, never a paid provider its org did not approve.
 
     Returns:
-        The server session id.
+        The session id.
     """
     check_provider_env()
     task = defuse_approvals(task)  # an agent may write it; only the operator approves
@@ -728,9 +680,7 @@ def open_session(
         refusal = crossing_refusal(INSTANCE, roster, org, provider, Path.cwd())
         if refusal:
             raise DelegationError(f"{label}: {refusal}")
-    opened = open_opencode_session(
-        agent, label, cwd, title, task, server or "the server", model=model
-    )
+    opened = open_opencode_session(agent, label, cwd, title, task, model=model)
     _register(opened, label, title, cwd, provider, model, roster)
     return opened
 
@@ -751,16 +701,15 @@ def handoff(
     agent_name: str,
     title: str,
     task: str | None,
-    server: str | None = None,
 ) -> str:
-    """Hand an agent's last delegated session to the operator, on the server.
+    """Hand an agent's last delegated session to the operator.
 
-    The session opens on the server and its first message restates the
-    delegated answer (`task`) and the stored session id: a standalone store
-    cannot be resumed from the server (design D7).
+    A new session opens and its first message restates the delegated answer
+    (`task`) and the stored session id: a standalone store cannot be resumed
+    from it (design D7).
 
     Returns:
-        The new server session id.
+        The new session id.
     """
     check_provider_env()
     task = defuse_approvals(task)  # an agent may write it; only the operator approves
@@ -776,16 +725,14 @@ def handoff(
     if not task:
         raise DelegationError(
             "A hand-off needs the delegated answer restated (the task): the "
-            "server cannot read the standalone session's store."
+            "new session cannot read the standalone session's store."
         )
     stored = sessions.pop(agent_name)
     session_id = stored["session"] if isinstance(stored, dict) else stored
     provider = stored.get("provider") if isinstance(stored, dict) else None
     message = build_opencode_handoff_message(session_id, provider, task)
     run_provider, model = checked_opencode_choice(roster, label, agent)
-    opened = open_opencode_session(
-        agent, label, cwd, title, message, server or "the server", model=model
-    )
+    opened = open_opencode_session(agent, label, cwd, title, message, model=model)
     SESSIONS_PATH.write_text(json.dumps(sessions, indent=2) + "\n")
     _register(opened, label, title, cwd, run_provider, model, roster)
     return opened
@@ -800,7 +747,6 @@ def main(argv: list) -> int:
         p.add_argument("target")
         p.add_argument("title")
         p.add_argument("task", nargs="?")
-        p.add_argument("--server")
     plan_p = sub.add_parser("plan")
     plan_p.add_argument("target")
     plan_p.add_argument("title")
@@ -833,11 +779,9 @@ def main(argv: list) -> int:
     try:
         if args.action in ("open", "handoff"):
             if args.action == "open":
-                session_id = open_session(
-                    args.target, args.title, args.task, args.server
-                )
+                session_id = open_session(args.target, args.title, args.task)
             else:
-                session_id = handoff(args.target, args.title, args.task, args.server)
+                session_id = handoff(args.target, args.title, args.task)
             sys.stdout.write(f"{session_id}\n")
         elif args.action == "start":
             sys.stdout.write(

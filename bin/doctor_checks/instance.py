@@ -141,7 +141,7 @@ def check_checkout_paths(ctx: Context, name: str, data: dict) -> list:
     return [Result(
         "instance", RED,
         f"{name} is adopted but runs from its checkout {source}: {'; '.join(found[:SHOW])}{more}",
-        fix=(f"point them at {release.product_dir(name, data)} (oc_service.py install, "
+        fix=(f"point them at {release.product_dir(name, data)} (the units' `install` commands, "
              f"link_skills.py, the @ lines), or run the checkout on purpose: "
              f"python3 bin/adopt.py {name} --dev {source}"),
     )]  # fmt: skip

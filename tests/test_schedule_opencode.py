@@ -1,18 +1,19 @@
 # Check runs, reports and the brief on OpenCode
 # (design D10 of delegation-on-opencode). The run, the account, the binary and
-# the server are faked: no opencode process, server, timer or network.
+# the front-end are faked: no opencode process, front-end, timer or network.
 
 import functools
 import sys
 from datetime import datetime
 from pathlib import Path
 
+import fake_front
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "bin"))
 import brief
+import front_end
 import headless_opencode
-import oc_service
 import schedule
 import spawn
 from headless import RunResult
@@ -20,7 +21,6 @@ from opencode_gate import Verdict
 
 ORCHESTRATOR = schedule.INSTANCE.orchestrator["id"]
 NOW = datetime(2026, 10, 19, 4, 0, tzinfo=brief.TZ)  # a Monday
-SERVER = "http://127.0.0.1:4096"
 FAKE_BIN = "/opt/fake/bin/opencode"
 
 
@@ -202,30 +202,19 @@ def test_no_opencode_binary_is_unreadable(on_opencode, monkeypatch):
     assert "not installed" in answer
 
 
-# --[ reports and the brief on the server ]------------------------------------
+# --[ reports and the brief as sessions ]--------------------------------------
 
 
 @pytest.fixture
 def server(on_opencode, tmp_path, monkeypatch):
-    """spawn's OpenCode path against a fake server client."""
+    """spawn's OpenCode path against a fake front-end."""
     monkeypatch.setattr(spawn, "SPAWNED_PATH", tmp_path / "spawned.json")
     monkeypatch.setattr(spawn, "LEDGER_PATH", tmp_path / "ledger")
     monkeypatch.setattr(spawn, "folder_rules_text", lambda folder: None)
-    monkeypatch.setattr(oc_service, "server_url", lambda: SERVER)
-    calls = []
-
-    class FakeClient:
-        def open_session(self, title, directory, model, text, instructions=None):
-            calls.append(
-                {"title": title, "cwd": directory, "model": model, "text": text}
-            )
-            return "ses_abc123"
-
-    monkeypatch.setattr(oc_service, "server_client", FakeClient)
-    return calls
+    return fake_front.install(monkeypatch).opened
 
 
-def test_report_opens_a_server_session_and_books_it(server):
+def test_report_opens_a_session_and_books_it(server):
     finding = "NOTIFY\nTCK-123 moved to QA."
     session_id = schedule.report("tck-123-qa", check(), finding, "Check ends.")
     assert session_id == "ses_abc123"
@@ -234,7 +223,6 @@ def test_report_opens_a_server_session_and_books_it(server):
     assert call["title"] == name
     assert call["model"] == "claude-agent/sonnet"
     assert "TCK-123 moved to QA." in call["text"]
-    assert call["cwd"] == schedule.INSTANCE_HOME
     assert call["cwd"] == schedule.INSTANCE_HOME
     booked = spawn.load_spawned()["ses_abc123"]
     assert booked["agent"] == ORCHESTRATOR
@@ -250,9 +238,9 @@ def test_report_defuses_an_approval_line_in_the_finding(server):
     assert spawn.DEFUSED_PREFIX in message
 
 
-def test_report_without_a_server_says_so(on_opencode, monkeypatch):
-    monkeypatch.setattr(oc_service, "server_url", lambda: None)
-    with pytest.raises(brief.BriefError, match="No OpenCode server"):
+def test_report_without_a_front_end_says_so(on_opencode, monkeypatch):
+    monkeypatch.setattr(front_end, "configured", lambda data: None)
+    with pytest.raises(brief.BriefError, match="no front_end"):
         schedule.report("tck-123-qa", check(), "NOTIFY\nx", "Check ends.")
 
 
@@ -264,7 +252,7 @@ def brief_state(tmp_path, monkeypatch):
     return tmp_path
 
 
-def test_brief_opens_on_the_server(server, brief_state):
+def test_brief_opens_a_session(server, brief_state):
     (brief_state / "preferences.md").write_text("Rank by due date.\n")
     assert brief.start(NOW) == "ses_abc123"
     name = spawn.session_name(ORCHESTRATOR, "brief Mon 19")
@@ -276,7 +264,7 @@ def test_brief_opens_on_the_server(server, brief_state):
     assert spawn.load_spawned()["ses_abc123"]["name"] == name
 
 
-def test_brief_without_preferences_opens_the_failure_on_the_server(server, brief_state):
+def test_brief_without_preferences_opens_the_failure(server, brief_state):
     brief.start(NOW)
     assert server[0]["text"] == brief.PREFERENCES_MISSING_PROMPT
     assert brief.load_json(brief.RUNS_PATH)["2026-10-19"]["state"] == "failed"

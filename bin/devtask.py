@@ -5,11 +5,10 @@
 #  CREATED  2026-10-19
 # ----------------------------------------------------------------------------
 #  WHY      Feature work is long, writes code, and needs the operator now
-#           and then: a session on the OpenCode server in its own worktree
-#           fits; a turn-capped headless delegation does not.
-#  READ     The task's session runs on the OpenCode server: the worktree sits
+#           and then: a session in its own worktree fits; a turn-capped headless delegation does not.
+#  READ     The task's session is a front-end thread: the worktree sits
 #           under the org folder, so the org root's config and rules apply,
-#           and the server's plugin is the gate. Nothing is written into the
+#           and OpenCode's plugin is the gate. Nothing is written into the
 #           worktree.
 #  GOTCHA   A Copilot task has no session to follow or resume: it blocks until
 #           done. Its gate hooks live in the worktree's git-excluded
@@ -20,13 +19,13 @@
 # ----------------------------------------------------------------------------
 """Dev tasks: one worktree, branch and session per feature.
 
-The session runs on the OpenCode server, or headless on Copilot with
+The session is a front-end thread, or runs headless on Copilot with
 `--provider copilot`.
 
 Usage:
     python3 bin/devtask.py start <agent> "<title>" "<task>" <branch>
         [--provider copilot] [--tier smart|standard|fast]
-        # copilot runs headless and blocks; --tier is for server tasks
+        # copilot runs headless and blocks; --tier is for front-end tasks
     python3 bin/devtask.py reopen <task>
     python3 bin/devtask.py list
     python3 bin/devtask.py close <task> [--discard]
@@ -212,8 +211,8 @@ def start(
     org = agent["org"]
     org_record = org_onboarding(instance_data, org)
     repo = Path(agent["home"]).expanduser()
-    # Every refusal of the server path comes before the worktree exists.
-    server = server_address()
+    # Every refusal of the session path comes before the worktree exists.
+    require_front_end()
     provider, model = server_model(agent_id, agent, tier)
     base = fresh_base(repo, base_branch(instance_data, org, repo))
     path = create_worktree(repo, branch, base)
@@ -225,9 +224,7 @@ def start(
         title=title, task=task, onboarding=onboarding.prompt_line(org_record),
         **notify_fields(task_id, agent_id),
     )  # fmt: skip
-    session_id = open_server_task(
-        agent_id, agent, title, prompt, path, server, provider, model
-    )
+    session_id = open_server_task(agent_id, agent, title, prompt, path, provider, model)
     extra = {"harness": "opencode", "task": task}
 
     tasks = load_tasks()
@@ -240,7 +237,7 @@ def start(
     return task_id
 
 
-# --[ 2a. on the OpenCode server ]---------------------------------------------
+# --[ 2a. as a front-end session ]--------------------------------------------
 #
 # The task opens through spawn's OpenCode path, in the worktree: the server's
 # plugin is the gate, the org root's config and rules apply because the
@@ -266,22 +263,20 @@ def notify_fields(task_id: str, agent_id: str) -> dict:
     }
 
 
-def server_address() -> str:
-    """The installed server's URL.
+def require_front_end() -> None:
+    """Sessions open only as front-end threads.
 
     Raises:
-        DevTaskError: no OpenCode server is installed.
+        DevTaskError: the instance names no front-end.
     """
-    import oc_service  # only the server path needs the client
+    import front_end
 
-    url = oc_service.session_host()
-    if url is None:
-        raise DevTaskError("No OpenCode server is installed; the task cannot open.")
-    return url
+    if front_end.configured(INSTANCE.data) is None:
+        raise DevTaskError("The instance names no front_end; the task cannot open.")
 
 
 def server_model(agent_id: str, agent: dict, tier: str | None) -> tuple[str, str]:
-    """(provider, model) the task's server session runs, after every refusal.
+    """(provider, model) the task's session runs, after every refusal.
 
     Raises:
         DevTaskError: the provider policy, the tier or the monthly limit refuse.
@@ -296,18 +291,18 @@ def server_model(agent_id: str, agent: dict, tier: str | None) -> tuple[str, str
 
 def open_server_task(
     agent_id: str, agent: dict, title: str, prompt: str, worktree: Path,
-    server: str, provider: str, model: str,
+    provider: str, model: str,
 ) -> str:  # fmt: skip
-    """Open the task's session on the server in its worktree; return its id.
+    """Open the task's session in its worktree; return its id.
 
     Raises:
-        DevTaskError: the server did not open the session.
+        DevTaskError: the session did not open.
     """
     # The prompt carries the orchestrator's words, and a root session's first
     # message reads as the operator's: only the operator approves.
     try:
         session_id = open_opencode_session(
-            agent, agent_id, worktree, title, defuse_approvals(prompt), server,
+            agent, agent_id, worktree, title, defuse_approvals(prompt),
             model=model,
         )  # fmt: skip
         record(
@@ -320,24 +315,11 @@ def open_server_task(
 
 
 def server_holds(session_id: str) -> bool:
-    """Whether the server still lists the session.
+    """Whether the session is still listed (has a record, not closed)."""
+    import records_client
 
-    Raises:
-        DevTaskError: no server, or its session list could not be read: a
-            guess either way would open a duplicate or lose the task.
-    """
-    import oc_service
-
-    client = oc_service.server_client()
-    if client is None:
-        raise DevTaskError("No OpenCode server is installed; the task cannot reopen.")
-    try:
-        sessions = client.list_sessions()
-    except RuntimeError as exc:
-        raise DevTaskError(
-            f"The OpenCode server's sessions are unreadable: {exc}"
-        ) from exc
-    return any(s.get("id") == session_id for s in sessions)
+    listed = records_client.RecordsClient(INSTANCE).list_sessions()
+    return any(s.get("id") == session_id for s in listed)
 
 
 # --[ 2b. start on Copilot ]---------------------------------------------------
@@ -487,18 +469,16 @@ REOPEN_NOTE = (
 
 
 def reopen_on_server(task_id: str, tasks: dict, entry: dict, worktree: Path) -> str:
-    """Continue the task's server session, or open a new one in its worktree.
+    """Continue the task's session, or open a new one in its worktree.
 
-    A session the server still holds is the task: it is returned as is, and
+    A session still on record is the task: it is returned as is, and
     the operator continues it there. A new one starts from the dev-task prompt,
     told that the branch already holds the work.
     """
     if server_holds(entry["session_id"]):
-        logger.info(
-            "%s: session %s is still on the server", task_id, entry["session_id"]
-        )
+        logger.info("%s: session %s is still on record", task_id, entry["session_id"])
         return entry["session_id"]
-    server = server_address()
+    require_front_end()
     agent_id = entry["agent"]
     agent = INSTANCE.agent(agent_id)
     provider, model = server_model(agent_id, agent, None)
@@ -519,7 +499,7 @@ def reopen_on_server(task_id: str, tasks: dict, entry: dict, worktree: Path) -> 
     note = REOPEN_NOTE.format(session=entry["session_id"], base=entry["base"])
     session_id = open_server_task(
         agent_id, agent, entry["title"], f"{note}\n\n{prompt}", worktree,
-        server, provider, model,
+        provider, model,
     )  # fmt: skip
     entry["session_id"] = session_id
     save_tasks(tasks)
@@ -529,7 +509,7 @@ def reopen_on_server(task_id: str, tasks: dict, entry: dict, worktree: Path) -> 
 def reopen(task_id: str) -> str:
     """Resume a task's recorded session in its worktree; record the new id.
 
-    A server task continues its session while the server holds it, and
+    A task continues its session while it is on record, and
     otherwise opens a new one in the same worktree.
 
     Raises:
@@ -546,8 +526,8 @@ def reopen(task_id: str) -> str:
     worktree = Path(entry["worktree"])
     if not worktree.is_dir():
         raise DevTaskError(f"{task_id}'s worktree {worktree} is gone.")
-    # A task opened before the cutover recorded a Claude session the server
-    # never holds: it reopens as a new server session in the same worktree.
+    # A task opened before the cutover recorded a Claude session that has no
+    # record: it reopens as a new session in the same worktree.
     entry["harness"] = "opencode"
     return reopen_on_server(task_id, tasks, entry, worktree)
 
@@ -648,7 +628,7 @@ def main(argv: list) -> int:
                 if args.tier:
                     raise DevTaskError(
                         "Copilot picks its own model; --tier applies to "
-                        "server tasks only."
+                        "front-end tasks only."
                     )
                 org_providers = INSTANCE.roster.get("org_providers", {})
                 task_id, report = start_copilot(

@@ -9,13 +9,13 @@
 #           front-end's login stays outside every box.
 #  READ     The mailbox decides who gets a turn, exactly as for the plugin;
 #           this only carries it out, from the session records.
-#  GOTCHA   Not to run while the plugin still delivers (est-6 4.1 switches).
-#           The front-end is checked first: asking the mailbox records wakes.
+#  GOTCHA   The front-end is checked first: asking the mailbox records wakes.
 # ----------------------------------------------------------------------------
 """Deliver agent mail through the front-end's threads.
 
 Usage:
     python3 bin/mail_deliver.py run     # one tick
+    python3 bin/mail_deliver.py install # write and enable the user units
     python3 bin/mail_deliver.py units   # print the user units, install nothing
 """
 
@@ -33,6 +33,7 @@ import instance
 import product
 import session_records
 import state_paths
+import user_units
 
 logger = logging.getLogger("mail_deliver")
 
@@ -172,10 +173,19 @@ def units(script: Path, prefix: str, database: Path) -> dict:
     }
 
 
+def install(loaded, unit_dir: Path = user_units.UNIT_DIR, run=None) -> dict:
+    """Write and enable the delivery units, naming the installed engine."""
+    script = instance.engine_dir(loaded.home) / "bin" / "mail_deliver.py"
+    prefix = loaded.unit_prefix()
+    found = units(script, prefix, mailbox.MAILBOX_FILE)
+    enable = [f"{prefix}-mail.timer", f"{prefix}-mail.path"]
+    return user_units.install(found, enable, unit_dir, run)
+
+
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(name)s: %(message)s")
     parser = argparse.ArgumentParser(prog="mail_deliver.py")
-    parser.add_argument("action", choices=("run", "units"))
+    parser.add_argument("action", choices=("run", "units", "install"))
     args = parser.parse_args(argv)
     loaded = instance.current_or_exit()
     if args.action == "units":
@@ -183,8 +193,8 @@ def main(argv: list[str] | None = None) -> int:
         for name, text in found.items():
             print(f"# {name}\n{text}")
         return 0
-    if not front_end.managed(loaded.data):
-        logger.info("off: the plugin delivers while opencode.managed_by is unset")
+    if args.action == "install":
+        print(json.dumps(install(loaded), indent=2))
         return 0
     store = mailbox.Store(
         mailbox.MAILBOX_FILE, mailbox.load_actors(), notifier=mailbox.notify_operator

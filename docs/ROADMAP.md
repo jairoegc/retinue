@@ -21,7 +21,7 @@ its replacement works. Steps close on a check, not on time passing (operator,
 | 1 | EST-29 `opencode-2-6` | | canaries and a real turn per Claude account | done, archived |
 | 2a | EST-30 `work-item-flow` | | one real item through every stage | one item through every stage; 4.1, 4.3 and 4.4 open |
 | 2b | EST-11 `session-org-sandbox` | 1 | no false refusal in real use | on for the first org since 2026-12-28; 3.4 open |
-| 3 | EST-6 `t3-only-server` | 1, 2b | summon, mail, dev task, approved push and phone work through T3 | new path built behind a switch, off; spikes passed; 4.x open |
+| 3 | EST-6 `t3-only-server` | 1, 2b | summon, mail, dev task, approved push and phone work through T3 | real use passed; the server path is removed; `cleanup.sh` and the archive pending |
 | 4 | EST-31 `native-cards` (gate) | 2b, 3 | fewer cards, none passing without one | outlined |
 | 5 | EST-32 `retire-orchestrator` | 3, 4 | nothing it did is missing elsewhere | outlined |
 | 6 | EST-33 `auto-memory` | 3 | memory covers what `learn` did, then `learn` goes | outlined |
@@ -52,8 +52,8 @@ prompt tools; EST-31 gets per-call ids in Code Mode.
   size budget check.
 - The state-owner guard asks to "declare an owner" for engine files; it should
   say they are the engine's.
-- A session opened through T3 was not found by the server and had no mailbox
-  (look at it in EST-6).
+- Nothing reports the tokens of a turn that mail woke, so a thread's token
+  budget is not enforced since the host delivers (EST-6).
 - In a boxed session `test_no_leak.py` skips the deny-list checks, because the
   list is hidden: run it unboxed before publishing.
 
@@ -77,7 +77,6 @@ local tier.
 ## Open questions
 
 - Do the terms of Copilot and Codex logins allow a third-party harness?
-- Keep the one-time pairing link that skips the server password?
 
 ## Working notes
 

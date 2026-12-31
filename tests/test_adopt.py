@@ -222,18 +222,16 @@ def test_dev_points_the_product_at_a_checkout_and_back(world, tmp_path):
     assert release.product_dir("gate", data) == world["opt"] / "gate/current"
 
 
-def test_restart_skips_the_server_unless_allowed():
+def test_restart_restarts_each_unit_and_says_how_it_went():
     calls = []
 
     def run(cmd, **kw):
         calls.append(cmd[-1])
-        return subprocess.CompletedProcess(cmd, 0, "", "")
+        return subprocess.CompletedProcess(cmd, len(calls) - 1, "", "nope")
 
-    lines = adopt.restart([adopt.SERVER_UNIT, "retinue-pets-pulse.service"], False, run)  # fmt: skip
-    assert calls == ["retinue-pets-pulse.service"]
-    assert "ends live sessions" in lines[0] and lines[1].startswith("restarted")
-    adopt.restart([adopt.SERVER_UNIT], True, run)
-    assert calls[-1] == adopt.SERVER_UNIT
+    lines = adopt.restart(["a.service", "b.service"], run)
+    assert calls == ["a.service", "b.service"]
+    assert lines == ["restarted a.service", "restart b.service failed: nope"]
 
 
 def test_the_cast_canary_parses_every_card(tmp_path):

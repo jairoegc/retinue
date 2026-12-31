@@ -66,7 +66,7 @@ def record(loaded, session_id: str, folder: str, parent: str | None = None) -> N
 
 
 def output_dirs() -> list:
-    account = gate_policy.OPENCODE_ACCOUNTS_DIR / f"server-{product.NAME}"
+    account = gate_policy.OPENCODE_ACCOUNTS_DIR / f"front-{product.NAME}"
     return [account / "data" / "opencode" / name for name in OUTPUT_DIRS]
 
 

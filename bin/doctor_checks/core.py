@@ -38,9 +38,9 @@ class Context:
     live_sessions: Callable[[], dict]
     # delegate(agent, prompt) -> answer; None means the engine's real one.
     delegate: Callable | None = None
-    # Where the health task leaves its record; tests point it at a temp dir.
+    # The runtime state folder; tests point it at a temp dir.
     state_dir: Path = DEFAULT_STATE_DIR
-    # The OpenCode server's session list; None means the installed server.
+    # The session list; None means the session records.
     server_sessions: Callable[[], list] | None = None
 
 

@@ -119,35 +119,6 @@ def opencode_env(
     }
 
 
-def server_env(
-    account: Path, config_file: Path, password: str, base: Mapping[str, str]
-) -> dict[str, str]:
-    """Build the server's environment: opencode_env plus the password.
-
-    Raises:
-        ValueError: the password is empty, or base has no HOME.
-    """
-    if not password:
-        raise ValueError("refusing to serve with an empty password")
-    env = opencode_env(account, config_file, base)
-    env["OPENCODE_SERVER_PASSWORD"] = password
-    return env
-
-
-def opencode_open_env() -> dict:
-    """Build the environment of an interactive OpenCode session.
-
-    The caller's environment is not inherited: HOME, PATH and the server
-    credentials, when set, and nothing else.
-    """
-    env = {
-        "HOME": os.environ.get("HOME", str(Path.home())),
-        "PATH": os.environ["PATH"],
-    }
-    env.update({k: os.environ[k] for k in OPENCODE_SERVER_VARS if k in os.environ})
-    return env
-
-
 def interactive_claude_env(
     config_dir: Path,
     config_dir_env: str,

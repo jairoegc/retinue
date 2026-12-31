@@ -62,11 +62,6 @@ ROWS = [
     {"agent": "docs@personal", "at": NOW - 60, "error": "Usage limit reached"},
     {"agent": "chief@personal", "at": NOW - 30},
 ]
-# The OpenCode server's location, neutral under the golden root (oc_service).
-OPENCODE = {
-    "unit": f"{ROOT}/.config/systemd/user/retinue-opencode.service",
-    "env_file": f"{ROOT}/.local/share/retinue/opencode/server-retinue/server.env",
-}
 
 
 def golden(root: Path = ROOT) -> dict:
@@ -79,7 +74,6 @@ def golden(root: Path = ROOT) -> dict:
         delegated_env="RETINUE_DELEGATED",
         summoner_env="RETINUE_SUMMONER",
         now=NOW,
-        opencode=OPENCODE,
     )
 
 
@@ -101,7 +95,6 @@ def test_the_header_names_the_contract_and_its_lifetime():
     assert doc["delegations"] == {
         "env": "RETINUE_DELEGATED", "summoner_env": "RETINUE_SUMMONER"
     }  # fmt: skip
-    assert doc["opencode"] == OPENCODE
 
 
 def test_agents_carry_folder_label_look_and_worker():
@@ -184,7 +177,6 @@ def test_from_instance_reads_health_and_the_delegation_log(tmp_path, monkeypatch
         service=lambda name: {"delegated_env": "RETINUE_DELEGATED"},
     )  # fmt: skip
     monkeypatch.setattr(pet_looks, "cast_looks", lambda loaded: LOOKS)
-    monkeypatch.setattr(annotate, "opencode_location", lambda: OPENCODE)
     assert annotate.from_instance(loaded, NOW) == golden()
 
 

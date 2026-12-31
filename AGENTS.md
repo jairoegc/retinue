@@ -67,7 +67,7 @@ to an agent or a repo directly.
 | "check X every …", "remind me …", "schedule …", "have <agent> do X every …", "what's scheduled", "stop the X check" | card: `bin/cards/scheduling.md`. Schedule only when the operator asks, in this conversation |
 | "learn", "learn from this", "review learnings", "file the engine issue" | card: `bin/cards/learning.md` |
 | "resume my session in <repo>", a bulk low-judgement task over files, "usage" | card: `bin/cards/more-requests.md` |
-| "open a session with the planner on X", "put me in <repo>" | on the OpenCode server, the `retinue_spawn` tool (an agent by any name form, title, optional task or greeting, and `reply: false` because the operator will talk to it; the model comes from the agent's tier and the org's order); without it, `bin/spawn.py open <agent or repo path> "<title>" ["<task>"]` |
+| "open a session with the planner on X", "put me in <repo>" | in an OpenCode session, the `retinue_spawn` tool (an agent by any name form, title, optional task or greeting, and `reply: false` because the operator will talk to it; the model comes from the agent's tier and the org's order); without it, `bin/spawn.py open <agent or repo path> "<title>" ["<task>"]` |
 | "let me talk to the planner about that" (after a delegation) | `bin/spawn.py handoff <agent> "<title>" ["<task>"]` |
 | "close it", "close the Q2 one", "clean up", "clear sessions" | the `retinue_close` tool for a session it opened; otherwise `bin/spawn.py list`, then `bin/spawn.py close <id or all>`. Never edit `sessions.json` or `spawned.json` for this |
 | "let <agent> write in <folder>", "remove that access" | `python3 bin/grant.py add <agent> <path> [--routine <id>]` / `bin/grant.py remove <id>`: the gate blocks it until the operator's `approve <id>`. `bin/grant.py list` is free. Never edit the grants file |
@@ -112,7 +112,7 @@ to an agent or a repo directly.
 
 - The title is short and specific (`Q2 refinement`). The session appears
   in the UI as `<agent>: <title>`, under its folder's project.
-- A hand-off opens a server session for the agent with its delegated
+- A hand-off opens a session for the agent with its delegated
   answer as the first message; use it only when the operator wants it.
 - An agent may summon you as a new session titled `from <agent>: …`,
   never into this one. Its first message is the agent's, not the

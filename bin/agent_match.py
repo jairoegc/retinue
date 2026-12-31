@@ -5,9 +5,8 @@
 #  PART OF  retinue
 #  CREATED  2026-11-18
 # ----------------------------------------------------------------------------
-#  WHY      `oc_service.py` renames sessions by the home rule. The pulse kept
-#           its own copy and left for the pets repo (pets-standalone);
-#           this is the engine's.
+#  WHY      The pulse kept its own copy of this rule and left for the pets
+#           repo (pets-standalone); this is the engine's.
 #  READ     Imports nothing heavy, so a caller pays for these few functions
 #           only.
 #  GOTCHA   Two rules on purpose: `agent_for` (delegations, drafts)

@@ -30,7 +30,6 @@ from string import Template
 
 import instance
 import oc_org_config
-import oc_service
 import product
 import session_spend
 from claude_cli import CLAUDE_BIN
@@ -75,7 +74,7 @@ from doctor_checks.mailbox import check_mailbox
 from doctor_checks.manifests import check_manifests
 from doctor_checks.memory import check_memory
 from doctor_checks.notify import check_notify
-from doctor_checks.opencode import _binary_line, check_opencode
+from doctor_checks.opencode import check_opencode
 from doctor_checks.overrides import check_overrides
 from doctor_checks.pets import check_pets, over_cpu_budget
 from doctor_checks.phone import check_phone

@@ -20,19 +20,20 @@ says what each part is for.
 ## Leave as they are until you need them
 
 - `services`: which roster agents act as the gate and the swarm.
-  `services.gate.approval_cards` (default `false`) lets a server session
+  `services.gate.approval_cards` (default `false`) lets an interactive session
   show a gated call as an Approve / Decline card in T3 Code or the OpenCode
   web UI, besides typed `approve <id>`. It takes effect only while the
   front-end fence holds (the doctor's gate area says so), at the next
-  server start. `services.gate.headless_sandbox` (default `false`) starts
+  OpenCode's start. `services.gate.headless_sandbox` (default `false`) starts
   every delegated and scheduled OpenCode run inside a bubblewrap sandbox: a
   read-only root, credentials hidden, only the run's folders writable. A run
   that cannot be sandboxed then does not start (`sandbox-unavailable`).
-- `front_end`: absent (the default) opens every session directly on the
-  OpenCode server. `"t3code"` opens summons, mail-opened sessions, hand-offs
-  and report sessions as T3 Code threads, through its host CLI at the
-  version pinned in `services/t3code/version`; any doubt about T3 Code
-  opens direct and is logged in `~/.local/state/retinue/front-end/`.
+- `front_end`: `"t3code"`, required to open any session: T3 Code manages the
+  only OpenCode server (its OpenCode provider's binary is the engine's
+  `bin/front_opencode.py`), and summons, mail-opened sessions, hand-offs and
+  report sessions open as its threads, through its host CLI at the version
+  pinned in `services/t3code/version`. Absent, only delegated and scheduled
+  headless runs work.
 - `overrides`: role and skill names the instance shadows on purpose
   (`role:<n>`, `skill:<n>`). `packs` is retired and refused.
 - `instructions.max_bytes`: a byte budget for the orchestrator's

@@ -95,7 +95,6 @@ def limits_from(rows: list, now: float) -> dict:
 def build(
     agents: dict, looks: dict, catalog: dict, health: dict, limits: dict,
     delegated_env: str, summoner_env: str, now: float, ttl: int = TTL_SECONDS,
-    opencode: dict | None = None,
 ) -> dict:  # fmt: skip
     """One annotations document; pure, so the pets goldens can pin it."""
     doc = {
@@ -114,10 +113,6 @@ def build(
         "health": {a: s for a, s in sorted(health.items()) if a in agents},
         "limits": limits,
     }
-    if opencode is not None:
-        # The OpenCode server's unit and env file, for the pulse to read the
-        # household's sessions. Absent when the caller has no server to name.
-        doc["opencode"] = opencode
     return doc
 
 
@@ -126,16 +121,6 @@ def _read_json(path: Path, default):
         return json.loads(path.read_text())
     except (OSError, ValueError):
         return default
-
-
-def opencode_location() -> dict:
-    """The OpenCode server's unit and env file, as the pets pulse reads it."""
-    import oc_service
-
-    return {
-        "unit": str(oc_service.UNIT_DIR / oc_service.UNIT_NAME),
-        "env_file": str(oc_service.env_file()),
-    }
 
 
 def from_instance(loaded, now: float | None = None) -> dict:
@@ -158,7 +143,6 @@ def from_instance(loaded, now: float | None = None) -> dict:
         delegated_env=loaded.service("gate")["delegated_env"],
         summoner_env=product.env("SUMMONER"),
         now=now,
-        opencode=opencode_location(),
     )
 
 

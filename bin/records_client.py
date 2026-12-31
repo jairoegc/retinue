@@ -1,18 +1,14 @@
 # ----------------------------------------------------------------------------
 #  FILE     records_client.py
-#  PURPOSE  The server client's calls, answered from records and threads.
+#  PURPOSE  The sessions, in the shape OpenCode's API lists them.
 #  PART OF  retinue
 #  CREATED  2026-12-28
 # ----------------------------------------------------------------------------
 #  WHY      With the front-end managing OpenCode there is no server to ask
-#           (est-6). Callers keep their code: same names, same record shape.
-#  READ     Used only while `opencode.managed_by` is "front-end".
+#           (est-6): the plugin's records answer.
 # ----------------------------------------------------------------------------
-"""Stand in for `oc_service.ServerClient` while the front-end runs OpenCode."""
+"""Read the session records as OpenCode session objects."""
 
-from pathlib import Path
-
-import front_end
 import session_records
 
 MILLIS = 1000
@@ -52,22 +48,3 @@ class RecordsClient:
         return {
             r["session"] for r in session_records.read_all(self.loaded) if r["busy"]
         }
-
-    def prompts(self, folders: list) -> dict:
-        # Waiting cards are only known to the server; say so, don't guess.
-        raise ValueError("no server to ask")
-
-    def open_session(
-        self,
-        title: str,
-        directory: Path | str,
-        model: str,
-        text: str,
-        instructions: str | None = None,
-    ) -> str:
-        return front_end.open_managed(
-            self.loaded, Path(directory), title, model, text, instructions
-        ).session_id
-
-    def remove_session(self, session_id: str) -> None:
-        front_end.close_managed(self.loaded, session_id)

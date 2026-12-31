@@ -4,8 +4,10 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import devtask
-import oc_service
+import fake_front
+import front_end
 import pytest
+import records_client
 import spawn
 
 import roles
@@ -365,32 +367,20 @@ def test_reopen_refuses_a_copilot_task(copilot, state):
         devtask.reopen(task_id)
 
 
-# --[ opencode harness: a session on the server ]-----------------------------
+# --[ opencode harness: a session ]-----------------------------
 #
-# A stub client stands in for the server: it records each session it was
-# asked to open and answers the session list. No real server, session or
-# model is reached.
+# A fake front-end records each session it was asked to open, and a stub
+# answers the session list. No real front-end, session or model is reached.
 
-SERVER = "http://127.0.0.1:4096"
 OC_AGENT_ID = "vision-app@acme"
 
 
-class StubServer:
-    def __init__(self, ids=(), broken=False):
-        self.ids, self.broken = list(ids), broken
-        self.opened, self.next_id = [], "ses_task1"
+class Sessions:
+    def __init__(self):
+        self.ids, self.broken = [], False
 
     def list_sessions(self):
-        if self.broken:
-            raise RuntimeError("session list failed (status 0)")
         return [{"id": i, "title": "x"} for i in self.ids]
-
-    def open_session(self, title, directory, model, text, instructions=None):
-        self.opened.append(
-            {"title": title, "cwd": Path(directory), "model": model, "text": text,
-             "instructions": instructions}
-        )  # fmt: skip
-        return self.next_id
 
 
 @pytest.fixture
@@ -406,9 +396,12 @@ def server(repo, state, tmp_path, monkeypatch):
     monkeypatch.setattr(spawn, "SPAWNED_PATH", tmp_path / "spawned.json")
     monkeypatch.setattr(spawn, "check_provider_policy", lambda roster, label: None)
     monkeypatch.setattr(spawn.cast, "session_label", lambda _inst, agent_id: agent_id)
-    stub = StubServer()
-    monkeypatch.setattr(oc_service, "server_url", lambda: SERVER)
-    monkeypatch.setattr(oc_service, "server_client", lambda: stub)
+    stub = fake_front.install(monkeypatch)
+    stub.next_id = "ses_task1"
+    listed = Sessions()
+    monkeypatch.setattr(
+        records_client.RecordsClient, "list_sessions", listed.list_sessions
+    )
 
     def start(tier=None):
         return devtask.start(
@@ -417,7 +410,7 @@ def server(repo, state, tmp_path, monkeypatch):
         )  # fmt: skip
 
     return SimpleNamespace(
-        agent=agent, stub=stub, start=start, repo=repo,
+        agent=agent, stub=stub, listed=listed, start=start, repo=repo,
         tmp=tmp_path, worktree=devtask.worktree_path(repo, "feat-ABC-1-x"),
     )  # fmt: skip
 
@@ -426,7 +419,7 @@ def seen(server) -> dict:
     return server.stub.opened[-1]
 
 
-def test_opencode_task_opens_on_the_server_in_the_worktree(server):
+def test_opencode_task_opens_a_session_in_the_worktree(server):
     server.start()
     (opened,) = server.stub.opened
     assert opened["title"] == "vision-app@acme: Batch OCR"
@@ -488,11 +481,11 @@ def test_opencode_task_defuses_an_approval_line_in_the_prompt(server, monkeypatc
     assert "\napprove 495ec8762472" not in seen(server)["text"]
 
 
-def test_opencode_task_without_a_server_is_refused_before_the_worktree(
+def test_opencode_task_without_a_front_end_is_refused_before_the_worktree(
     server, monkeypatch
 ):
-    monkeypatch.setattr(oc_service, "server_url", lambda: None)
-    with pytest.raises(devtask.DevTaskError, match="No OpenCode server"):
+    monkeypatch.setattr(front_end, "configured", lambda data: None)
+    with pytest.raises(devtask.DevTaskError, match="no front_end"):
         server.start()
     assert not server.worktree.exists() and not server.stub.opened
 
@@ -504,9 +497,9 @@ def test_opencode_task_without_a_model_is_refused_before_the_worktree(server):
     assert not server.worktree.exists() and not server.stub.opened
 
 
-def test_reopen_continues_the_session_the_server_still_holds(server, state):
+def test_reopen_continues_the_session_still_listed(server, state):
     task_id = server.start()
-    server.stub.ids = ["ses_other", "ses_task1"]
+    server.listed.ids = ["ses_other", "ses_task1"]
     assert devtask.reopen(task_id) == "ses_task1"
     assert len(server.stub.opened) == 1
     assert json.loads(state.read_text())[task_id]["session_id"] == "ses_task1"
@@ -522,15 +515,6 @@ def test_reopen_opens_a_new_session_in_the_worktree_when_the_old_is_gone(server,
     assert opened["title"] == "vision-app@acme: Batch OCR"
     assert "ses_task1" in opened["text"] and "Add batching." in opened["text"]
     assert json.loads(state.read_text())[task_id]["session_id"] == "ses_task2"
-
-
-def test_reopen_refuses_when_the_servers_list_is_unreadable(server, state):
-    task_id = server.start()
-    server.stub.broken = True
-    with pytest.raises(devtask.DevTaskError, match="unreadable"):
-        devtask.reopen(task_id)
-    assert len(server.stub.opened) == 1
-    assert json.loads(state.read_text())[task_id]["session_id"] == "ses_task1"
 
 
 def test_opencode_task_refuses_a_tier_no_provider_serves(server, monkeypatch):

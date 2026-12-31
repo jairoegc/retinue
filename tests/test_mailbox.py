@@ -521,13 +521,6 @@ def test_a_wake_names_the_sessions_t3code_thread(world):
     assert wake["front_end_thread"] == "mcp:1"
 
 
-def test_front_end_send_is_refused_without_a_front_end(world):
-    store, _dirs, _clock = world
-    out = handle(store, {"op": "front-end-send", "thread": "mcp:1", "text": "x"})
-    assert "error" in out
-    assert "thread" in handle(store, {"op": "front-end-send", "text": "x"})["error"]
-
-
 def test_a_busy_session_is_woken_once_idle_and_only_if_still_unread(world):
     store, dirs, clock = world
     store.set_mode("acc", str(dirs["docs@personal"]), "accept")

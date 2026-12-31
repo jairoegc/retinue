@@ -1,21 +1,16 @@
 // ----------------------------------------------------------------------------
 //  FILE     mailbox.ts
-//  PURPOSE  Agent mailbox tools and delivery: post, read, await, wake.
+//  PURPOSE  Agent mailbox tools and unread counts: post, read, await.
 //  PART OF  retinue (opencode)
 //  CREATED  2026-11-16
 // ----------------------------------------------------------------------------
 //  READ     All judgement is `bin/mailbox.py api` (rules, budgets, who sees
 //           what); this file is transport. It reports which sessions are
-//           live, applies `pending` (an instruction entry per session, a
-//           queued prompt per wake) and reports a woken turn's tokens.
-//  GOTCHA   A queued prompt cannot be withdrawn: a wake sent to a busy
-//           session would run even after the turn read the message. So a
-//           busy session (time.busy > time.idle) is reported as such and
-//           woken on a later, idle tick, if the message is still unread.
-//  READ     Spike, 2026-11-16, 2.2.7: `delivery: "queue"` waits for the
-//           running turn; an instruction entry reaches the model at its next
-//           step without starting a turn; `session.list()` is `{data,
-//           cursor}`, newest first, `time.updated` in ms.
+//           live and shows each its unread count (an instruction entry).
+//           Turns are the host's: bin/mail_deliver.py wakes and opens.
+//  READ     Spike, 2026-11-16, 2.2.7: an instruction entry reaches the model
+//           at its next step without starting a turn; `session.list()` is
+//           `{data, cursor}`, newest first, `time.updated` in ms.
 //  GOTCHA   A refusal is a tool result, not a throw: the agent must read the
 //           reason. Only an unreadable mailbox.py is reported as a failure.
 //  GOTCHA   Delivery never throws into OpenCode: a poll that fails logs and
@@ -23,17 +18,9 @@
 // ----------------------------------------------------------------------------
 
 import { join } from "node:path"
-import { asAgentPrompt, defuseAgentText, isAgentPrompt, MODE_LINE } from "./agent_text"
+import { isAgentPrompt, MODE_LINE } from "./agent_text"
 import { runProcess } from "./proc"
-import {
-  callerOf,
-  openForMail,
-  pythonPlan,
-  pythonRecord,
-  pythonStart,
-  type MailOpen,
-  type SpawnContext,
-} from "./spawn"
+import { callerOf, type SpawnContext } from "./spawn"
 import { tool, unit } from "./product"
 
 export const MESSAGE_TOOL = tool("message")
@@ -54,8 +41,6 @@ export type MailApi = (request: Record<string, unknown>) => Promise<any>
 export type MailSessions = {
   get(arg: { sessionID: string }): Promise<any>
   list?(arg?: unknown): Promise<any>
-  prompt?(arg: { sessionID: string; text: string; delivery?: "queue" | "steer" }): Promise<unknown>
-  wait?(arg: { sessionID: string }): Promise<unknown>
   instructions?: {
     entry: {
       put(arg: { sessionID: string; key: string; value: string }): Promise<unknown>
@@ -64,16 +49,11 @@ export type MailSessions = {
   }
 }
 
-export type MailWake = { session: string; message: number; text: string; front_end_thread?: string }
-
 export type MailDeps = {
   api: MailApi
   session: MailSessions
   now?: () => number
   sleep?: (ms: number) => Promise<void>
-  // Opens a mail session: for a recipient with no live session taking part in
-  // the thread and no live mail session (spawn.ts openForMail; front-end-delivery D1).
-  open?: (open: MailOpen) => Promise<{ session: string } | { reason: string }>
 }
 
 // --[ 1. the python side ]-----------------------------------------------------
@@ -98,7 +78,7 @@ export function pythonApi(engineDir: string, python = "python3"): MailApi {
 // --[ 2. live sessions ]-------------------------------------------------------
 
 // busy: the server's time.busy is later than time.idle, i.e. a turn is
-// running. The python side wakes a session only once it is idle again.
+// running.
 export type Live = { session: string; directory: string; updated: number; busy?: true }
 
 export async function liveSessions(session: MailSessions, now: number): Promise<Live[]> {
@@ -118,16 +98,10 @@ export async function liveSessions(session: MailSessions, now: number): Promise<
   return out
 }
 
-function tokensOf(info: any): number {
-  const t = info?.tokens
-  return Number(t?.input ?? 0) + Number(t?.output ?? 0)
-}
-
 // --[ 3. delivery ]------------------------------------------------------------
 //
-// Owns what each session currently shows. Hands the server instruction entries
-// (counts only) and queued prompts (wakes), and hands mailbox.py the tokens a
-// wake cost. One run at a time: a tick that finds a run in progress skips.
+// Owns what each session currently shows: instruction entries with counts.
+// One run at a time: a tick that finds a run in progress skips.
 
 export class Delivery {
   private shown = new Map<string, string | null>()
@@ -141,14 +115,12 @@ export class Delivery {
     try {
       const now = (this.deps.now ?? Date.now)()
       const live = await liveSessions(this.deps.session, now)
-      const pending = await this.deps.api({ op: "pending", live })
+      const pending = await this.deps.api({ op: "pending", live, counts_only: true })
       if (pending?.error) {
         console.error(`${unit("mailbox")}: pending refused, ${pending.error}`)
         return
       }
       for (const entry of pending.entries ?? []) await this.show(entry.session, entry.value ?? null)
-      for (const wake of pending.wakes ?? []) await this.wake(wake)
-      for (const open of pending.opens ?? []) await this.open(open)
     } catch (err) {
       console.error(`${unit("mailbox")}: delivery failed, ${(err as Error).message}`)
     } finally {
@@ -170,52 +142,6 @@ export class Delivery {
     } catch (err) {
       console.error(`${unit("mailbox")}: entry for ${sessionID} failed, ${(err as Error).message}`)
     }
-  }
-
-  // mailbox.py recorded the open (and counted it as a wake) before handing it
-  // out; this settles it either way, so it is never left in flight.
-  private async open(open: MailOpen): Promise<void> {
-    const done = this.deps.open
-      ? await this.deps.open(open).catch((err) => ({ reason: `the open failed: ${(err as Error).message}` }))
-      : { reason: "this server cannot open sessions" }
-    const r =
-      "session" in done
-        ? await this.deps.api({ op: "opened", message: open.message, session: done.session })
-        : await this.deps.api({ op: "open-refused", message: open.message, reason: done.reason })
-    if (r?.error) console.error(`${unit("mailbox")}: open of m-${open.message} not settled, ${r.error}`)
-  }
-
-  private async wake(wake: MailWake): Promise<void> {
-    const session = this.deps.session
-    if (!session.prompt) return
-    const before = tokensOf(await session.get({ sessionID: wake.session }).catch(() => null))
-    // mailbox.py recorded this wake before handing it out: a failed send is
-    // not retried, so a message never wakes twice. A session opened as a T3
-    // Code thread gets it through the thread, which shows only the turns it
-    // sent (probe 1.4); any refusal there falls back to the direct prompt.
-    // Its usage may read low: T3 Code can start the turn after the wait.
-    let sent = false
-    if (wake.front_end_thread) {
-      const r = await this.deps
-        .api({ op: "front-end-send", thread: wake.front_end_thread, text: defuseAgentText(wake.text) })
-        .catch((err) => ({ error: (err as Error).message }))
-      if (r?.error) console.error(`${unit("mailbox")}: m-${wake.message} sent direct, ${r.error}`)
-      else sent = true
-    }
-    if (!sent)
-      await asAgentPrompt(wake.session, () =>
-        session.prompt!({ sessionID: wake.session, text: defuseAgentText(wake.text), delivery: "queue" }),
-      )
-    if (!session.wait) return
-    void (async () => {
-      try {
-        await session.wait!({ sessionID: wake.session })
-        const after = tokensOf(await session.get({ sessionID: wake.session }))
-        await this.deps.api({ op: "usage", message: wake.message, tokens: Math.max(0, after - before) })
-      } catch (err) {
-        console.error(`${unit("mailbox")}: usage of m-${wake.message} unknown, ${(err as Error).message}`)
-      }
-    })()
   }
 }
 
@@ -423,7 +349,6 @@ export async function registerMailbox(
     pollMs?: number
     sleep?: (ms: number) => Promise<void>
     now?: () => number
-    open?: MailDeps["open"]
   } = {},
 ): Promise<MailboxHandle> {
   const python = options.python ?? "python3"
@@ -432,18 +357,6 @@ export async function registerMailbox(
     session: ctx.session,
     sleep: options.sleep,
     now: options.now,
-    open:
-      options.open ??
-      ((open) =>
-        openForMail(
-          {
-            plan: pythonPlan(engineDir, python),
-            record: pythonRecord(engineDir, python),
-            session: ctx.session,
-            start: pythonStart(engineDir, python),
-          },
-          open,
-        )),
   }
   const delivery = new Delivery(deps)
 

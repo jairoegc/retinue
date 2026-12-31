@@ -1,7 +1,6 @@
 import getpass
 
 import front_end
-import oc_service
 
 from .core import AMBER, GREEN, RED, Context, Result
 
@@ -10,25 +9,17 @@ RC_PREFIX = "claude-rc-"
 
 
 def check_phone(ctx: Context) -> list:
-    # The phone reaches the agents through the OpenCode server only. The
-    # opencode area owns the server's fix; this one says what the phone sees.
+    # The phone reaches the agents through the front-end only. The front-end
+    # area owns its fixes; this one says what the phone sees.
     results = []
-    unit = oc_service.UNIT_NAME
-    managed = ctx.loaded is not None and front_end.managed(ctx.loaded.data)
-    _, state = (
-        ("", "") if managed else ctx.run(["systemctl", "--user", "is-active", unit])
-    )
-    if managed:
+    if ctx.loaded is not None and front_end.configured(ctx.loaded.data):
         results.append(
             Result("phone", GREEN, "the phone reaches it through the front-end")
         )
-    elif state == "active":
-        results.append(Result("phone", GREEN, f"{unit} active: the phone reaches it"))
     else:
         results.append(Result(
-            "phone", RED,
-            f"{unit} is {state or 'not running'}: the phone reaches nothing",
-            fix="see the opencode area",
+            "phone", RED, "no front-end: the phone reaches nothing",
+            fix="see the front-end area",
         ))  # fmt: skip
     # A Remote Control unit left enabled starts a second, ungoverned way in
     # at the next logon.

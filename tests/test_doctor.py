@@ -71,14 +71,15 @@ def world(tmp_path, monkeypatch):
         (home / "prompts" / f"{name}.txt").write_text("x\n")
     # The OpenCode binary the shell entry points resolve: a real executable,
     # so the area is green without depending on what this machine's PATH has.
-    shell_bin = tmp_path / "bin" / "opencode"
-    shell_bin.parent.mkdir()
-    shell_bin.write_text("#!/bin/sh\n")
+    shell_bin = tmp_path / "opencode" / "2.6.7" / "bin" / "opencode"
+    shell_bin.parent.mkdir(parents=True)
+    shell_bin.write_text("#!/bin/sh\necho 'opencode v2.6.7'\n")
     shell_bin.chmod(0o755)
     (home / "instance.json").write_text(json.dumps({
         "operator": {"name": "Op", "timezone": "UTC"}, "orgs": {},
         "orchestrator": {"id": "chief@p", "display": "Chief", "session_prefix": "chief"},
         "unit_prefix": "retinue-job",
+        "front_end": "t3code",
         "opencode": {"bin": str(shell_bin)},
         "services": {"gate": {"agent": "warden@p", "settings": "x", "delegated_env": "D"},
                   "swarm": {"agent": "s@p", "budget_command": ["true"]}},
@@ -117,21 +118,11 @@ def world(tmp_path, monkeypatch):
     fake.answers[("loginctl", "show-user", doctor.USER, "--property=Linger")] = (
         0, "Linger=yes")  # fmt: skip
     login(fake, doctor.instance.DEFAULT_CLAUDE_DIR, "me@personal.test")
-    # The cutover world: one server unit, active, bound to tailscale, with its
-    # orchestrator session recorded by the health task.
+    front = front_end_world(home, tmp_path, monkeypatch)
     (tmp_path / "units").mkdir(parents=True, exist_ok=True)
-    (tmp_path / "units" / doctor.oc_service.UNIT_NAME).write_text(
-        "[Service]\nExecStart=/usr/bin/python3 oc_service.py --hostname 192.0.2.9 --port 4096\n"
-    )
-    fake.answers[("systemctl", "--user", "is-active", doctor.oc_service.UNIT_NAME)] = (
-        0,
-        "active",
-    )
-    fake.answers[("tailscale", "ip", "-4")] = (0, "192.0.2.9")
+    # Mail delivery just ran.
+    (home / "shared-context" / "mail-delivered").touch()
     (tmp_path / "state").mkdir(parents=True, exist_ok=True)
-    (tmp_path / "state" / doctor.oc_service.STATE_FILE.name).write_text(
-        json.dumps({"ok": True, "session": "ses_a", "title": "chief@p: t"})
-    )
     ctx = doctor.make_context(
         pointer=pointer, claude_json=tmp_path / "claude.json",
         unit_dir=tmp_path / "units", run=fake.run, live_sessions=fake.live,
@@ -139,8 +130,25 @@ def world(tmp_path, monkeypatch):
         state_dir=tmp_path / "state",
     )  # fmt: skip
     return {"ctx": ctx, "home": home, "fake": fake, "agent_repo": agent_repo,
-            "tmp": tmp_path, "hooks": hooks, "shell_bin": shell_bin,
+            "tmp": tmp_path, "hooks": hooks, "shell_bin": shell_bin, "front": front,
             "service_repos": service_repos}  # fmt: skip
+
+
+def front_end_world(home, tmp_path, monkeypatch) -> dict:
+    """A healthy T3 Code: pinned, policy installed, service answering."""
+    from doctor_checks import front_end as fe_check
+
+    services = home / "services/t3code"
+    services.mkdir(parents=True)
+    (services / "version").write_text("0.1.13\n")
+    (services / "policy.json").write_text('{"telemetry": false}\n')
+    system = tmp_path / "etc-policy.json"
+    system.write_text('{"telemetry": false}\n')
+    monkeypatch.setattr(fe_check, "SYSTEM_POLICY", system)
+    monkeypatch.setattr(fe_check.shutil, "which", lambda name: "/usr/local/bin/" + name)
+    ports = []
+    monkeypatch.setattr(fe_check, "service_up", lambda port: ports.append(port) or True)
+    return {"ports": ports, "services": services, "system": system}
 
 
 def by_area(results: list, area: str) -> list:
@@ -340,7 +348,7 @@ def test_a_busy_or_closed_mail_session_is_not_listed(world):
     assert mailbox_results(world)[0].status == "green"
 
 
-def test_mail_sessions_with_the_server_down_are_unknown(world):
+def test_mail_sessions_with_an_unreadable_list_are_unknown(world):
     quiet_store(world)
     write_mail_session(world, "ses_x", 2 * 86400)
 
@@ -562,13 +570,13 @@ def test_scoped_twg_not_installed_is_amber(world, monkeypatch):
 # --[ phone ]-----------------------------------------------------------------
 
 
-def test_an_active_server_is_what_the_phone_reaches(world):
+def test_the_phone_reaches_it_through_the_front_end(world):
     phone = by_area(doctor.run_checks(world["ctx"], areas=["phone"]), "phone")
-    assert phone[0].status == "green" and "phone reaches it" in phone[0].evidence
+    assert phone[0].status == "green" and "through the front-end" in phone[0].evidence
 
 
-def test_a_stopped_server_is_red_and_leaves_the_fix_to_the_opencode_area(world):
-    world["fake"].answers[OPENCODE_ACTIVE] = (3, "inactive")
+def test_without_a_front_end_the_phone_reaches_nothing(world):
+    del world["ctx"].loaded.data["front_end"]
     phone = by_area(doctor.run_checks(world["ctx"], areas=["phone"]), "phone")
     red = [r for r in phone if r.status == "red"]
     assert len(red) == 1 and "reaches nothing" in red[0].evidence
@@ -2011,8 +2019,6 @@ def test_a_budget_without_the_command_binding_is_amber(world):
 
 # --[ opencode ]--------------------------------------------------------------
 
-OPENCODE_ACTIVE = ("systemctl", "--user", "is-active", doctor.oc_service.UNIT_NAME)
-TAILSCALE_IP = ("tailscale", "ip", "-4")
 RC_UNITS = ("systemctl", "--user", "list-unit-files", "claude-rc-*")
 
 
@@ -2020,72 +2026,35 @@ def opencode_results(world) -> list:
     return by_area(doctor.run_checks(world["ctx"], areas=["opencode"]), "opencode")
 
 
-def with_server_unit(world, host="192.0.2.9", binary=None) -> None:
-    units = world["ctx"].unit_dir
-    units.mkdir(parents=True, exist_ok=True)
-    (units / doctor.oc_service.UNIT_NAME).write_text(oc_service_unit(host, binary))
-
-
-def oc_service_unit(host: str, binary: str | None = None) -> str:
-    pin = f" --opencode-bin {binary}" if binary else ""
-    return (
-        "[Service]\n"
-        f"ExecStart=/usr/bin/python3 /engine/bin/oc_service.py --hostname {host} --port 4096{pin}\n"
-    )
-
-
-def write_session_state(world, ok=True, session="ses_a", title="chief@p: t") -> None:
-    path = world["ctx"].state_dir / doctor.oc_service.STATE_FILE.name
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"ok": ok, "session": session, "title": title}))
-
-
-def test_no_server_unit_is_red_naming_the_installer(world):
-    (world["ctx"].unit_dir / doctor.oc_service.UNIT_NAME).unlink()
-    result = opencode_results(world)[0]
-    assert result.status == "red"
-    assert "oc_service.py install" in result.fix
-
-
-def test_inactive_server_is_red_with_a_safe_restart(world):
-    world["fake"].answers[OPENCODE_ACTIVE] = (3, "inactive")
-    red = [r for r in opencode_results(world) if r.status == "red"]
-    assert any("restart" in (r.fix or "") for r in red)
-    assert any(r.fix_safe for r in red)
-
-
-def test_active_server_with_a_recorded_session_is_green(world):
-    world["fake"].answers[OPENCODE_ACTIVE] = (0, "active")
-    world["fake"].answers[TAILSCALE_IP] = (0, "192.0.2.9")
-    write_session_state(world)
+def test_a_stopped_opencode_is_green(world):
+    # The front-end stops an idle one: nothing is running here, and all is well.
     assert worst(opencode_results(world)) == "green"
 
 
-def test_no_open_session_is_green_never_created(world):
-    # D4: the start-time session is gone, so its absence is not a fault.
-    write_session_state(world, session=None)
-    world["fake"].answers[OPENCODE_ACTIVE] = (0, "active")
-    world["fake"].answers[TAILSCALE_IP] = (0, "192.0.2.9")
-    results = opencode_results(world)
-    assert worst(results) == "green"
-    assert any("no session open" in r.evidence for r in results)
+def test_a_wrapper_that_would_refuse_is_red(world):
+    world["shell_bin"].write_text("#!/bin/sh\necho 'opencode v9.9.9'\n")
+    (red,) = [r for r in opencode_results(world) if r.status == "red"]
+    assert "2.6.7" in red.evidence and "9.9.9" in red.evidence
 
 
-def test_a_failed_health_record_is_amber_naming_the_journal(world):
-    (world["ctx"].state_dir / doctor.oc_service.STATE_FILE.name).unlink()
-    world["fake"].answers[OPENCODE_ACTIVE] = (0, "active")
-    world["fake"].answers[TAILSCALE_IP] = (0, "192.0.2.9")
-    amber = [r for r in opencode_results(world) if r.status == "amber"]
-    assert amber and "retinue-health" in amber[0].fix
+def test_an_old_server_unit_still_installed_is_amber(world):
+    from doctor_checks.opencode import OLD_SERVER_UNIT
+
+    (world["ctx"].unit_dir / OLD_SERVER_UNIT).write_text("[Service]\n")
+    (amber,) = [r for r in opencode_results(world) if r.status == "amber"]
+    assert "old server unit" in amber.evidence and OLD_SERVER_UNIT in amber.fix
 
 
-def test_address_drift_is_red_naming_install(world):
-    with_server_unit(world, host="192.0.2.1")
-    world["fake"].answers[OPENCODE_ACTIVE] = (0, "active")
-    world["fake"].answers[TAILSCALE_IP] = (0, "192.0.2.9")
-    write_session_state(world)
-    red = [r for r in opencode_results(world) if r.status == "red"]
-    assert any("192.0.2.1" in r.evidence and "install" in (r.fix or "") for r in red)
+@pytest.mark.parametrize("age", [None, 3600])
+def test_delivery_that_has_not_run_is_amber_naming_the_timer(world, age):
+    stamp = world["home"] / "shared-context" / "mail-delivered"
+    if age is None:
+        stamp.unlink()
+    else:
+        os.utime(stamp, (time.time() - age,) * 2)
+    (amber,) = [r for r in opencode_results(world) if r.status == "amber"]
+    assert "retinue-job-mail.timer" in amber.evidence
+    assert "mail_deliver.py install" in amber.fix
 
 
 def test_a_failed_spend_tick_is_amber(world):
@@ -2104,8 +2073,8 @@ def binary_lines(world) -> list:
     return [
         r
         for r in opencode_results(world)
-        if r.evidence.startswith(("binary ", "no opencode binary", "shell runs"))
-        or "opencode.bin" in r.evidence
+        if r.evidence.startswith(("binary ", "no opencode binary"))
+        or r.evidence.startswith("opencode.bin")
     ]
 
 
@@ -2130,37 +2099,12 @@ def test_a_configured_binary_that_is_missing_is_red_with_the_fix(world):
     assert "opencode.bin" in line.fix
 
 
-def test_nothing_resolving_is_red_naming_the_units_binary(world, monkeypatch):
-    unit_bin = "/opt/opencode/2.2.7/opencode"
-    with_server_unit(world, binary=unit_bin)
+def test_nothing_resolving_is_red_naming_the_setting(world, monkeypatch):
     monkeypatch.setattr(instance.shutil, "which", lambda name: None)
     set_opencode_bin(world, None)
     (line,) = binary_lines(world)
     assert line.status == "red"
-    assert unit_bin in line.fix
-
-
-def test_shell_and_unit_disagreeing_is_amber_naming_both(world, tmp_path):
-    unit_bin = tmp_path / "unit-opencode"
-    unit_bin.write_text("#!/bin/sh\n")
-    unit_bin.chmod(0o755)
-    with_server_unit(world, binary=str(unit_bin))
-    (line,) = binary_lines(world)
-    assert line.status == "amber"
-    assert str(world["shell_bin"]) in line.evidence and str(unit_bin) in line.evidence
-
-
-def test_a_symlink_to_the_units_binary_is_not_a_mismatch(world, tmp_path):
-    unit_bin = tmp_path / "versions/2.2.7/opencode"
-    unit_bin.parent.mkdir(parents=True)
-    unit_bin.write_text("#!/bin/sh\n")
-    unit_bin.chmod(0o755)
-    link = tmp_path / "bin" / "opencode-link"
-    link.symlink_to(unit_bin)
-    with_server_unit(world, binary=str(unit_bin))
-    set_opencode_bin(world, str(link))
-    (line,) = binary_lines(world)
-    assert line.status == "green"
+    assert "opencode.bin" in line.fix
 
 
 # --[ knowledge ]-------------------------------------------------------------
@@ -2431,52 +2375,33 @@ def test_a_stopped_local_model_is_amber_with_a_restart_fix(world, monkeypatch):
 
 
 @pytest.fixture
-def with_front_end(world, tmp_path, monkeypatch):
-    import front_end
-    from doctor_checks import front_end as fe_check
-
-    world["ctx"].loaded.data["front_end"] = "t3code"
-    services = world["ctx"].home / "services/t3code"
-    services.mkdir(parents=True)
-    (services / "version").write_text("0.1.13\n")
-    (services / "policy.json").write_text('{"telemetry": false}\n')
-    system = tmp_path / "etc-policy.json"
-    system.write_text('{"telemetry": false}\n')
-    monkeypatch.setattr(fe_check, "SYSTEM_POLICY", system)
-    monkeypatch.setattr(fe_check.shutil, "which", lambda name: "/usr/local/bin/" + name)
-    monkeypatch.setattr(front_end, "FALLBACKS_FILE", tmp_path / "fallbacks.jsonl")
-    ports = []
-    monkeypatch.setattr(fe_check, "service_up", lambda port: ports.append(port) or True)
-    return {
-        "ports": ports,
-        "services": services,
-        "system": system,
-        "fallbacks": tmp_path / "fallbacks.jsonl",
-    }
+def with_front_end(world):
+    return world["front"]
 
 
 def front(world):
     return by_area(doctor.run_checks(world["ctx"], areas=["front-end"]), "front-end")
 
 
-def test_no_front_end_is_one_green_line(world):
+def test_no_front_end_is_one_red_line(world):
+    del world["ctx"].loaded.data["front_end"]
     results = front(world)
-    assert [r.status for r in results] == ["green"]
-    assert "no front-end" in results[0].evidence
+    assert [r.status for r in results] == ["red"]
+    assert "no session can open" in results[0].evidence
 
 
 def test_healthy_front_end_is_green(world, with_front_end):
     assert {r.status for r in front(world)} == {"green"}
 
 
-def test_a_stopped_service_is_amber_with_the_install_fix(
+def test_a_stopped_service_is_red_with_the_install_fix(
     world, with_front_end, monkeypatch
 ):
     from doctor_checks import front_end as fe_check
 
     monkeypatch.setattr(fe_check, "service_up", lambda port: False)
-    (amber,) = [r for r in front(world) if r.status == "amber"]
-    assert "127.0.0.1:3773" in amber.evidence and "t3 service install" in amber.fix
+    (red,) = [r for r in front(world) if r.status == "red"]
+    assert "127.0.0.1:3773" in red.evidence and "t3 service install" in red.fix
 
 
 def test_the_service_port_can_be_recorded(world, with_front_end):
@@ -2513,25 +2438,6 @@ def test_missing_pin_and_cli_are_red(world, with_front_end, monkeypatch):
     monkeypatch.setattr(fe_check.shutil, "which", lambda name: None)
     red = [r.evidence for r in front(world) if r.status == "red"]
     assert any("not installed" in e for e in red) and any("version" in e for e in red)
-
-
-def test_fallbacks_this_week_are_amber(world, with_front_end):
-    import time as _time
-
-    with_front_end["fallbacks"].write_text(
-        json.dumps(
-            {"at": _time.time() - 60, "name": "x", "reason": "t3 does not answer"}
-        )
-        + "\n"
-        + json.dumps({"at": 0, "name": "old", "reason": "ancient"})
-        + "\n"
-    )
-    amber = [r for r in front(world) if r.status == "amber"]
-    assert len(amber) == 1
-    assert (
-        amber[0].evidence.startswith("1 open(s)")
-        and "does not answer" in amber[0].evidence
-    )
 
 
 def release_rows(world) -> list:

@@ -144,7 +144,7 @@ def policy_spawn(repo, tmp_path, monkeypatch):
     monkeypatch.setattr(spawn, "check_provider_env", lambda: None)
     calls = []
 
-    def fake_open(agent, label, cwd, title, task, server, model=None):
+    def fake_open(agent, label, cwd, title, task, model=None):
         calls.append({"agent": agent, "label": label, "model": model})
         return "ses_n1"
 
@@ -177,77 +177,50 @@ def test_open_of_a_repo_without_an_agent_is_not_refused(policy_spawn, repo):
     assert opened["model"] == spawn.DEFAULT_MODELS[spawn.SUBSCRIPTION]
 
 
-def test_close_deletes_an_opencode_session_we_opened(monkeypatch, tmp_path):
+def test_close_closes_an_opencode_session_we_opened(monkeypatch, tmp_path):
+    import front_end
+
     monkeypatch.setattr(spawn, "SPAWNED_PATH", tmp_path / "spawned.json")
     spawn.record("ses_abc123", "Plan@acme: x", str(tmp_path))
-    removed = []
-
-    class Client:
-        def remove_session(self, session_id):
-            removed.append(session_id)
-
-    import oc_service
-
-    monkeypatch.setattr(oc_service, "server_client", lambda: Client())
+    closed = []
+    monkeypatch.setattr(
+        front_end, "close_managed", lambda loaded, session: closed.append(session)
+    )
     spawn.close(["ses_abc123"])
-    assert removed == ["ses_abc123"]
+    assert closed == ["ses_abc123"]
     assert "ses_abc123" not in spawn.load_spawned()
 
 
 def test_close_refuses_an_opencode_session_it_did_not_open(monkeypatch, tmp_path):
+    import front_end
+
     monkeypatch.setattr(spawn, "SPAWNED_PATH", tmp_path / "spawned.json")
-
-    class Client:
-        def remove_session(self, session_id):  # pragma: no cover - must not run
-            raise AssertionError("must not reach the server")
-
-    import oc_service
-
-    monkeypatch.setattr(oc_service, "server_client", lambda: Client())
+    monkeypatch.setattr(
+        front_end, "close_managed", lambda *a: pytest.fail("must not close")
+    )
     with pytest.raises(
         spawn.DelegationError, match="not a session this orchestrator opened"
     ):
         spawn.close(["ses_other"])
 
 
-def test_close_forgets_a_pre_cutover_claude_line_without_a_server(
-    monkeypatch, tmp_path
-):
+def test_close_forgets_a_pre_cutover_claude_line(monkeypatch, tmp_path):
+    import front_end
+
     monkeypatch.setattr(spawn, "SPAWNED_PATH", tmp_path / "spawned.json")
     spawned = {"78e5aa9e": {"name": "x", "cwd": str(tmp_path), "opened_at": 0}}
     (tmp_path / "spawned.json").write_text(json.dumps(spawned))
-    import oc_service
-
     monkeypatch.setattr(
-        oc_service, "server_client", lambda: pytest.fail("no server call")
+        front_end, "close_managed", lambda *a: pytest.fail("not an OpenCode id")
     )
     spawn.close(["78e5aa9e"])
     assert spawn.load_spawned() == {}
 
 
-def test_close_treats_an_already_deleted_session_as_gone(monkeypatch, tmp_path):
-    monkeypatch.setattr(spawn, "SPAWNED_PATH", tmp_path / "spawned.json")
-    spawn.record("ses_abc123", "Plan@acme: x", str(tmp_path))
-
-    class Client:
-        def remove_session(self, session_id):
-            raise RuntimeError("session remove failed (status 404)")
-
-    import oc_service
-
-    monkeypatch.setattr(oc_service, "server_client", lambda: Client())
-    spawn.close(["ses_abc123"])
-    assert "ses_abc123" not in spawn.load_spawned()
-
-
-def test_live_sessions_are_the_opencode_servers(monkeypatch):
+def test_live_sessions_are_the_recorded_ones():
     session = SimpleNamespace(session_id="ses_x", state="asleep")
-    live = spawn.live_sessions(lambda now: ([session], ""))
+    live = spawn.live_sessions(lambda now: [session])
     assert live == {"ses_x": {"id": "ses_x", "status": "asleep"}}
-
-
-def test_an_unreadable_server_list_leaves_no_session_live():
-    assert spawn.live_sessions(lambda now: ([], "server down")) == {}
 
 
 # --[ hand-off of an OpenCode agent (design D7) ]------------------------------
@@ -284,14 +257,13 @@ def opencode_handoff(repo, monkeypatch):
     monkeypatch.setattr(spawn, "SPAWNED_PATH", repo / "spawned.json")
     seen = {}
 
-    def fake_open(agent, label, cwd, title, task, server, model=None):
+    def fake_open(agent, label, cwd, title, task, model=None):
         seen.update(
             agent=agent,
             label=label,
             cwd=cwd,
             title=title,
             task=task,
-            server=server,
             model=model,
         )
         return "ses_new"
@@ -301,16 +273,12 @@ def opencode_handoff(repo, monkeypatch):
     return seen
 
 
-def test_opencode_handoff_opens_the_server_with_the_answer_and_session(
+def test_opencode_handoff_opens_with_the_answer_and_session(
     opencode_handoff,
 ):
-    assert (
-        spawn.handoff("oc@acme", "J2", "the answer", server="http://127.0.0.1:4096")
-        == "ses_new"
-    )
+    assert spawn.handoff("oc@acme", "J2", "the answer") == "ses_new"
     seen = opencode_handoff
     assert seen["label"] == "oc@acme"
-    assert seen["server"] == "http://127.0.0.1:4096"
     assert seen["model"] == "deepseek/deepseek-chat"
     assert "ses_abc" in seen["task"] and "deepseek" in seen["task"]
     assert seen["task"].startswith(spawn.HANDOFF_NOTE)
@@ -321,15 +289,11 @@ def test_opencode_handoff_opens_the_server_with_the_answer_and_session(
 
 
 def test_opencode_handoff_drops_the_stored_session(opencode_handoff):
-    spawn.handoff("oc@acme", "J2", "the answer", server="http://127.0.0.1:4096")
+    spawn.handoff("oc@acme", "J2", "the answer")
     stored = json.loads((opencode_handoff["repo"] / "sessions.json").read_text())
     assert "oc@acme" not in stored
 
 
-def test_opencode_handoff_without_a_server_flag_still_opens(opencode_handoff):
-    assert spawn.handoff("oc@acme", "J2", "the answer") == "ses_new"
-
-
 def test_opencode_handoff_needs_the_answer_restated(opencode_handoff):
     with pytest.raises(spawn.DelegationError, match="restated"):
-        spawn.handoff("oc@acme", "J2", None, server="http://127.0.0.1:4096")
+        spawn.handoff("oc@acme", "J2", None)

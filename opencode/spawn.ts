@@ -5,18 +5,18 @@
 //  CREATED  2026-11-11
 // ----------------------------------------------------------------------------
 //  READ     All judgement is `bin/spawn.py plan`; this file is transport.
-//           Order is create -> move -> model -> prompt -> record, because the
-//           Claude login and the persona both follow the session's directory:
-//           prompting before the move bills the wrong subscription.
+//           Order is plan -> start -> record. `spawn.py start` opens the
+//           session as a front-end thread in the target's folder, which the
+//           Claude login and the persona both follow.
 //  GOTCHA   A refusal is a tool result, not a throw: the operator must hear
 //           the reason in the conversation. Only infrastructure failures
 //           (python missing, unparsable plan) are errors.
-//  GOTCHA   No prompt means silence. `greeting` and `task` are alternatives,
-//           never both; there is no mode flag.
+//  GOTCHA   A thread needs a first message: `greeting` or `task`, never
+//           both; there is no mode flag.
 // ----------------------------------------------------------------------------
 
 import { join } from "node:path"
-import { asAgentPrompt, defuseAgentText, defuseApprovals } from "./agent_text"
+import { defuseAgentText } from "./agent_text"
 import { runProcess } from "./proc"
 import { tool } from "./product"
 
@@ -27,8 +27,8 @@ export const RECORD_TIMEOUT_MS = 10_000
 // `t3 project add` and `t3 thread start` (30 s each in bin/front_end.py),
 // then the session lookup.
 export const START_TIMEOUT_MS = 75_000
-// Closing calls the server through spawn.py, so it waits longer than a
-// registry write: a hung engine must not hang the conversation either.
+// Closing goes through spawn.py, so it waits longer than a registry write: a
+// hung engine must not hang the conversation either.
 export const CLOSE_TIMEOUT_MS = 30_000
 
 // --[ 1. types ]---------------------------------------------------------------
@@ -62,26 +62,14 @@ export type Plan = {
   // after this note, which says an agent wrote it.
   preamble?: string
   needs_task?: boolean
-  // The configured front-end ("t3code"): the session then opens through
-  // `spawn.py start` when it has a first message.
-  front_end?: string
 }
 
 export type SessionApi = {
-  create(input: { title: string }): Promise<{ sessionID?: string; id?: string }>
-  move(input: { sessionID: string; directory: string }): Promise<unknown>
   prompt?(input: { sessionID: string; text: string }): Promise<unknown>
-  switchModel?(input: {
-    sessionID: string
-    model: { providerID: string; id: string }
-  }): Promise<unknown>
 }
 
-// A session opened because mail found its recipient with no live session.
-export type MailPlan = { thread: number; sender: string }
-
 export type SummonDeps = {
-  plan(target: string, title: string, caller?: Caller, mail?: MailPlan): Promise<Plan>
+  plan(target: string, title: string, caller?: Caller): Promise<Plan>
   record(
     sessionID: string,
     name: string,
@@ -90,19 +78,16 @@ export type SummonDeps = {
     model?: string,
     agent?: string,
     org?: string,
-    mailThread?: number,
   ): Promise<void>
-  session: SessionApi
   // The mailbox api (bin/mailbox.py api). Without it no reply thread opens.
   thread?: (request: Record<string, unknown>) => Promise<any>
-  // Opens a planned session as a front-end thread (`spawn.py start`). Used
-  // only when the plan names a front-end; without it the plugin creates.
-  start?: (directory: string, name: string, model: string, text: string) => Promise<StartResult>
+  // Opens a planned session as a front-end thread (`spawn.py start`).
+  start(directory: string, name: string, model: string, text: string): Promise<StartResult>
 }
 
-// `spawn.py start`: the thread's session, a reason to create it here instead,
-// or a reason nothing may be opened (the thread may already be running).
-export type StartResult = { session: string; thread: string } | { fallback: string } | { error: string }
+// `spawn.py start`: the thread's session, or why none was opened (the thread
+// may still be running).
+export type StartResult = { session: string; thread: string } | { error: string }
 
 export type ToolResult = { content: string }
 
@@ -116,21 +101,19 @@ export function buildPlanCommand(
   target: string,
   title: string,
   caller: Caller = {},
-  mail?: MailPlan,
 ): string[] {
   const command = [python, join(engineDir, "bin", "spawn.py"), "plan", target, title]
   if (caller.sessionID) command.push("--caller", caller.sessionID)
   if (caller.directory) command.push("--caller-dir", caller.directory)
-  if (mail) command.push("--mail", String(mail.thread), "--sender", mail.sender)
   return command
 }
 
 // --[ 2a. approvals in agent-written text ]------------------------------------
 //
 // A summoned session is a root session, so its first message passes the
-// approval hook as if the operator typed it. agent_text.ts owns the defusing
-// and the prompt mark; the mailbox shares both.
-export { DEFUSED_PREFIX, defuseApprovals, isAgentPrompt } from "./agent_text"
+// approval and mode hooks as if the operator typed it. agent_text.ts owns the
+// defusing.
+export { DEFUSED_PREFIX, defuseApprovals } from "./agent_text"
 
 export function buildRecordCommand(
   engineDir: string,
@@ -142,22 +125,20 @@ export function buildRecordCommand(
   model = "",
   agent = "",
   org = "",
-  mailThread?: number,
 ): string[] {
   const command = [python, join(engineDir, "bin", "spawn.py"), "record", sessionID, "--name", name, "--cwd", directory]
   if (provider) command.push("--provider", provider)
   if (model) command.push("--model", model)
   if (agent) command.push("--agent", agent)
   if (org) command.push("--org", org)
-  if (mailThread !== undefined) command.push("--mail-thread", String(mailThread))
   return command
 }
 
 export function pythonPlan(engineDir: string, python: string) {
-  return async (target: string, title: string, caller?: Caller, mail?: MailPlan): Promise<Plan> => {
+  return async (target: string, title: string, caller?: Caller): Promise<Plan> => {
     const res = await runProcess(
       python,
-      buildPlanCommand(engineDir, python, target, title, caller, mail).slice(1),
+      buildPlanCommand(engineDir, python, target, title, caller).slice(1),
       "",
       PLAN_TIMEOUT_MS,
     )
@@ -184,11 +165,10 @@ export function pythonRecord(engineDir: string, python: string) {
     model = "",
     agent = "",
     org = "",
-    mailThread?: number,
   ): Promise<void> => {
     const res = await runProcess(
       python,
-      buildRecordCommand(engineDir, python, sessionID, name, directory, provider, model, agent, org, mailThread).slice(1),
+      buildRecordCommand(engineDir, python, sessionID, name, directory, provider, model, agent, org).slice(1),
       "",
       RECORD_TIMEOUT_MS,
     )
@@ -218,12 +198,11 @@ export function pythonStart(engineDir: string, python: string) {
       text,
       START_TIMEOUT_MS,
     )
-    // A timeout may leave a thread running: creating here too would run the
-    // task twice, so it is an error, not a fallback.
+    // A timeout may leave a thread running: say where to look.
     if (res.timedOut) return { error: `the front-end did not answer in ${START_TIMEOUT_MS} ms; look in T3 Code` }
     try {
       const parsed = JSON.parse(res.stdout)
-      if (parsed && (parsed.session || parsed.fallback || parsed.error)) return parsed
+      if (parsed && (parsed.session || parsed.error)) return parsed
     } catch {
       // fall through
     }
@@ -236,20 +215,12 @@ export function pythonStart(engineDir: string, python: string) {
 // Pure orchestration over the injected deps: every branch is exercised in
 // tests without a server.
 
-function sessionIdOf(created: { sessionID?: string; id?: string }): string {
-  return created?.sessionID ?? created?.id ?? ""
-}
-
-function splitModel(model: string): { providerID: string; id: string } | null {
-  const at = model.indexOf("/")
-  if (at <= 0 || at === model.length - 1) return null
-  return { providerID: model.slice(0, at), id: model.slice(at + 1) }
-}
-
 export async function summon(deps: SummonDeps, input: SummonInput, caller: Caller = {}): Promise<ToolResult> {
   if (input.task && input.greeting) {
     return { content: "Give the session a task or a greeting, not both." }
   }
+  const written = input.greeting ?? input.task
+  if (!written) return { content: "Not summoned: a session needs a first message, a task or a greeting." }
   const plan = await deps.plan(input.agent, input.title, caller)
   if (!plan.allowed) return { content: `Not summoned: ${plan.reason}` }
   if (plan.needs_task && !input.task) {
@@ -258,82 +229,22 @@ export async function summon(deps: SummonDeps, input: SummonInput, caller: Calle
 
   const name = plan.name ?? `${input.agent}: ${input.title}`
   const directory = plan.directory ?? ""
-  const written = input.greeting ?? input.task
   const wantsThread = Boolean(input.task && input.reply !== false && !plan.preamble && deps.thread)
 
-  // A front-end thread shows only the turns it sent (t3code-front-end probe
-  // 1.4), so the first message goes through it. Its session is known only
-  // once it started, so the reply thread opens first and is bound after.
-  let deferred: Reply | null = null
-  if (plan.front_end && deps.start && written) {
-    if (wantsThread) {
-      deferred = await replyThread(deps.thread!, caller, plan.label ?? input.agent, "", directory, input.task!)
-    }
-    const body = defuseApprovals(written)
-    const head = plan.preamble ?? deferred?.note ?? ""
-    const started = await deps.start(directory, name, plan.model ?? "", head ? `${head}\n\n${body}` : body)
-    if ("error" in started) {
-      return { content: `Summon failed: ${name}: ${started.error}.${deferred?.line ?? ""}` }
-    }
-    if ("session" in started) {
-      const line = deferred ? await bindReply(deps.thread!, caller, deferred, started.session, directory) : ""
-      await deps.record(
-        started.session,
-        name,
-        directory,
-        plan.provider ?? "",
-        plan.model ?? "",
-        plan.agent ?? "",
-        plan.org ?? "",
-      )
-      return {
-        content: `Summoned ${name} (${started.session}) in ${directory}, as T3 Code thread ${started.thread}.${line}`,
-      }
-    }
-    console.error(`${tool("spawn")}: ${name} opened direct, ${started.fallback}`)
+  // A session is known only once its thread started, so the reply thread opens
+  // first, with its note in the first message, and is bound after.
+  const reply = wantsThread
+    ? await replyThread(deps.thread!, caller, plan.label ?? input.agent, directory, input.task!)
+    : null
+  const body = defuseAgentText(written)
+  const head = plan.preamble ?? reply?.note ?? ""
+  const started = await deps.start(directory, name, plan.model ?? "", head ? `${head}\n\n${body}` : body)
+  if ("error" in started) {
+    return { content: `Summon failed: ${name}: ${started.error}.${reply?.line ?? ""}` }
   }
-
-  const created = await deps.session.create({ title: name })
-  const sessionID = sessionIdOf(created)
-  if (!sessionID) return { content: `The server created no session for ${name}.` }
-
-  try {
-    await deps.session.move({ sessionID, directory })
-  } catch (err) {
-    return {
-      content: `Summon failed: ${name} could not be moved to ${directory} (${(err as Error).message}).`,
-    }
-  }
-
-  const model = plan.model ? splitModel(plan.model) : null
-  if (model && deps.session.switchModel) {
-    await deps.session.switchModel({ sessionID, model })
-  }
-
-  // The reply thread opens before the first prompt, so the session's first
-  // turn already knows where to answer.
-  let note = ""
-  let threadLine = ""
-  if (deferred) {
-    // Opened for a front-end thread that fell back: bind it to this session.
-    note = deferred.note
-    threadLine = await bindReply(deps.thread!, caller, deferred, sessionID, directory)
-  } else if (wantsThread && deps.session.prompt) {
-    const made = await replyThread(deps.thread!, caller, plan.label ?? input.agent, sessionID, directory, input.task!)
-    note = made.note
-    threadLine = made.line
-  }
-
-  if (written) {
-    if (!deps.session.prompt) return { content: `Summoned ${name} (${sessionID}) but it cannot be prompted.` }
-    const body = defuseApprovals(written)
-    const head = plan.preamble ?? note
-    const first = head ? `${head}\n\n${body}` : body
-    await asAgentPrompt(sessionID, () => deps.session.prompt!({ sessionID, text: first }))
-  }
-
+  const line = reply ? await bindReply(deps.thread!, caller, reply, started.session, directory) : ""
   await deps.record(
-    sessionID,
+    started.session,
     name,
     directory,
     plan.provider ?? "",
@@ -341,19 +252,20 @@ export async function summon(deps: SummonDeps, input: SummonInput, caller: Calle
     plan.agent ?? "",
     plan.org ?? "",
   )
-  return { content: `Summoned ${name} (${sessionID}) in ${directory}.${threadLine}` }
+  return {
+    content: `Summoned ${name} (${started.session}) in ${directory}, as T3 Code thread ${started.thread}.${line}`,
+  }
 }
 
 // The mailbox decides whether a thread opens (same org, not the same agent);
 // a refusal or a broken mailbox still leaves the summon itself standing.
-// An empty `child` opens it deferred: bindReply names the session later.
+// It opens deferred: bindReply names the session later.
 type Reply = { note: string; line: string; message?: number }
 
 async function replyThread(
   api: NonNullable<SummonDeps["thread"]>,
   caller: Caller,
   to: string,
-  child: string,
   childDirectory: string,
   task: string,
 ): Promise<Reply> {
@@ -363,7 +275,7 @@ async function replyThread(
       session: caller.sessionID,
       directory: caller.directory,
       to,
-      ...(child ? { child } : { defer_child: true }),
+      defer_child: true,
       child_directory: childDirectory,
       text: task,
     })
@@ -408,75 +320,10 @@ async function bindReply(
   return reply.line
 }
 
-// --[ 3a. a session opened by mail ]-------------------------------------------
-//
-// bin/mailbox.py `pending` names a recipient with fresh mail and no live
-// session; this opens it the way a summon does, with the wake text as its
-// first prompt. Never throws: the answer goes back to the mailbox as
-// `opened` or `open-refused`.
-
-export type MailOpen = {
-  agent: string
-  home: string
-  thread: number
-  message: number
-  sender: string
-  text: string
-}
-
-export async function openForMail(
-  deps: SummonDeps,
-  open: MailOpen,
-): Promise<{ session: string } | { reason: string }> {
-  try {
-    const plan = await deps.plan(open.home, `mail t-${open.thread}`, {}, { thread: open.thread, sender: open.sender })
-    if (!plan.allowed) return { reason: plan.reason }
-    if (!deps.session.prompt) return { reason: "this server cannot prompt a session" }
-    const name = plan.name ?? `${open.agent}: mail t-${open.thread}`
-    const directory = plan.directory ?? open.home
-    const record = (sessionID: string) =>
-      deps.record(
-        sessionID,
-        name,
-        directory,
-        plan.provider ?? "",
-        plan.model ?? "",
-        plan.agent ?? "",
-        plan.org ?? "",
-        open.thread,
-      )
-    if (plan.front_end && deps.start) {
-      // Defused here; the turn T3 Code sends carries no agent mark.
-      const started = await deps.start(directory, name, plan.model ?? "", defuseAgentText(open.text))
-      if ("error" in started) return { reason: started.error }
-      if ("session" in started) {
-        await record(started.session)
-        return { session: started.session }
-      }
-      console.error(`${tool("spawn")}: ${name} opened direct, ${started.fallback}`)
-    }
-    const sessionID = sessionIdOf(await deps.session.create({ title: name }))
-    if (!sessionID) return { reason: `the server created no session for ${name}` }
-    try {
-      await deps.session.move({ sessionID, directory })
-    } catch (err) {
-      return { reason: `${sessionID} could not be moved to ${directory} (${(err as Error).message})` }
-    }
-    const model = plan.model ? splitModel(plan.model) : null
-    if (model && deps.session.switchModel) await deps.session.switchModel({ sessionID, model })
-    await asAgentPrompt(sessionID, () => deps.session.prompt!({ sessionID, text: defuseAgentText(open.text) }))
-    await record(sessionID)
-    return { session: sessionID }
-  } catch (err) {
-    return { reason: `the open failed: ${(err as Error).message}` }
-  }
-}
-
-// --[ 3b. closing ]------------------------------------------------------------
+// --[ 3a. closing ]------------------------------------------------------------
 //
 // One close path, the engine's: `spawn.py close <id>` checks the registry,
-// deletes the session through the server's API, treats 404 as already gone
-// and drops the registry line. A second path here would be a second answer
+// closes the session's record and drops the registry line. A second path here would be a second answer
 // to "is it closed".
 
 export function buildCloseCommand(engineDir: string, python: string, sessionID: string): string[] {
@@ -575,7 +422,7 @@ export const INPUT_SCHEMA = {
   properties: {
     agent: { type: "string", description: "An agent: <repo>@<org>, <repo> in your org, <org>/<repo>, or a folder under the repo root" },
     title: { type: "string", description: "Short title for the session" },
-    task: { type: "string", description: "First message: the agent speaks first" },
+    task: { type: "string", description: "First message: the agent speaks first. A task or a greeting is required" },
     greeting: { type: "string", description: "First message, when it is only a greeting" },
     reply: {
       type: "boolean",
@@ -596,7 +443,6 @@ export async function registerSpawn(
   const deps: SummonDeps = {
     plan: pythonPlan(engineDir, python),
     record: pythonRecord(engineDir, python),
-    session: ctx.session,
     thread,
     start: pythonStart(engineDir, python),
   }
@@ -629,7 +475,7 @@ export async function registerSpawn(
     editor.add({
       name: TOOL_NAME,
       description:
-        "Summon an agent session in its own repository on this server. Silent unless a task or greeting is given. To reach the orchestrator, summon it with a task: it opens a new session marked as from you. Server-side; needs no password.",
+        "Summon an agent session in its own repository, as a T3 Code thread. It needs a task or a greeting. To reach the orchestrator, summon it with a task: it opens a new session marked as from you.",
       input: INPUT_SCHEMA,
       execute: async (input: unknown, toolContext?: unknown) =>
         summon(deps, input as SummonInput, await callerOf(ctx, toolContext)),

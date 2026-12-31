@@ -16,7 +16,12 @@
 #  GOTCHA   The subscription is skipped, not zeroed: it is unmetered, and
 #           zero-valued entries would bury the paid ones.
 # ----------------------------------------------------------------------------
-"""Append the server's session spend to the ledger as deltas."""
+"""Append the sessions' spend to the ledger as deltas.
+
+Usage:
+    python3 bin/session_spend.py            # one tick
+    python3 bin/session_spend.py install    # write and enable the timer
+"""
 
 import argparse
 import json
@@ -29,10 +34,11 @@ from pathlib import Path
 import grants
 import instance
 import ledger
-import opencode_sessions
 import product
+import records_client
 import session_identity
 import state_paths
+import user_units
 from opencode_providers import price_of
 from provider_policy import SUBSCRIPTION
 from runtime import INSTANCE, INSTANCE_HOME
@@ -288,15 +294,50 @@ def record(client, *, now: datetime, roster: dict, registry: dict, state: dict,
     return {"month": month, "sessions": sessions}
 
 
-# --[ 4. main ]----------------------------------------------------------------
+# --[ 4. the timer ]-----------------------------------------------------------
+
+SERVICE_UNIT = product.unit("spend.service")
+TIMER_UNIT = product.unit("spend.timer")
+TICK_SECONDS = 300
+
+
+def units(python: str, script: Path) -> dict:
+    """The user units by file name."""
+    return {
+        SERVICE_UNIT: (
+            "[Unit]\nDescription=Record OpenCode session spend in the ledger\n\n"
+            f"[Service]\nType=oneshot\nExecStart={python} {script}\n"
+        ),
+        TIMER_UNIT: (
+            "[Unit]\n"
+            f"Description=Record OpenCode session spend every {TICK_SECONDS}s\n\n"
+            f"[Timer]\nOnUnitActiveSec={TICK_SECONDS}\nOnBootSec=120\n"
+            "AccuracySec=30s\n\n[Install]\nWantedBy=timers.target\n"
+        ),
+    }
+
+
+def install(unit_dir: Path = user_units.UNIT_DIR, run=None) -> dict:
+    # The units name the installed engine, so adopting never re-renders them.
+    script = instance.engine_dir(instance.current().home) / "bin" / "session_spend.py"
+    return user_units.install(
+        units(sys.executable, script), [TIMER_UNIT], unit_dir, run
+    )
+
+
+# --[ 5. main ]----------------------------------------------------------------
 
 
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(name)s: %(message)s")
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", nargs="?", choices=("install",))
     parser.add_argument("--state", type=Path, default=STATE_FILE)
     args = parser.parse_args(argv)
 
+    if args.action == "install":
+        print(json.dumps(install(), indent=2))
+        return 0
     now = datetime.now(instance.current().timezone())
     state = read_state(args.state)
     # The pets annotations' heartbeat: rewritten every tick, so a file past
@@ -305,12 +346,8 @@ def main(argv: list[str] | None = None) -> int:
 
     annotate.refresh(instance.current())
     try:
-        client = opencode_sessions.client_from_unit()
-        if client is None:
-            write_state(args.state, state["month"], state["sessions"], "", now)
-            return 0
         new = record(
-            client,
+            records_client.RecordsClient(instance.current()),
             now=now,
             roster=instance.current().roster,
             registry=read_registry(),

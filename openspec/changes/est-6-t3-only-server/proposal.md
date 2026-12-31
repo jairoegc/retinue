@@ -25,8 +25,8 @@ native card works.
   engine no longer asks the server's API.
 - **One small host service delivers mail**, also while OpenCode is off.
 - **Removed once the above works:** our server unit, its health timer and
-  password, the OpenCode web UI, the direct fallback, and most of
-  `oc_serve.py` and `oc_service.py`.
+  password, the OpenCode web UI, the direct fallback, `oc_service.py`, the
+  server API canary, and the server parts of `oc_serve.py`.
 
 ## Dropped from the earlier draft
 
@@ -43,6 +43,8 @@ native card works.
 - `agent-runs`: no session is opened on a server of our own.
 - `agent-messaging`: mail is delivered while OpenCode is off.
 - `doctor`: checks the T3-managed OpenCode instead of our unit.
+- `engine-instance`, `opencode-version`, `dev-tasks`, `scheduled-checks`: no
+  server unit, no server API canary, sessions are threads.
 
 ## Impact
 

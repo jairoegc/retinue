@@ -23,6 +23,7 @@ import instance
 # on purpose, through instance.DEFAULT_POINTER.
 instance.POINTER = ENGINE / "instance.example"
 
+import subprocess
 import tempfile as _tempfile
 
 import state_paths
@@ -35,15 +36,18 @@ _SUITE_STATE = Path(_tempfile.mkdtemp(prefix="retinue-suite-state-"))
 state_paths.default_state = lambda: _SUITE_STATE
 
 
-import oc_service
+import front_end
 import pytest
 
+_T3_CALL = front_end.T3Code._call
 
-def _no_live_server(self, method, path, body=None):
-    raise AssertionError(
-        f"a test reached the real OpenCode server client: {method} {path}; "
-        "stub oc_service.server_client or override _call"
-    )
+
+def _no_live_front_end(self, args, stdin="", timeout=10):
+    if self.run is subprocess.run:
+        raise AssertionError(
+            f"a test reached the real front-end CLI: {args[:2]}; pass a fake `run`"
+        )
+    return _T3_CALL(self, args, stdin, timeout)
 
 
 @pytest.fixture(autouse=True)
@@ -79,11 +83,10 @@ def _no_real_probe_records(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
-def _guard_live_server(monkeypatch):
-    # A test once opened real brief sessions on the operator's server through
-    # the real instance; no test may reach a live server again. A fake client
-    # overrides _call, so it is unaffected.
-    monkeypatch.setattr(oc_service.ServerClient, "_call", _no_live_server)
+def _guard_live_front_end(monkeypatch):
+    # A test once opened real brief sessions through the real instance; no
+    # test may reach a live front-end. A fake `run` is unaffected.
+    monkeypatch.setattr(front_end.T3Code, "_call", _no_live_front_end)
 
 
 import notify
@@ -154,8 +157,6 @@ def _front_end_state_in_tmp(tmp_path, monkeypatch):
     d = tmp_path / "front-end-state"
     monkeypatch.setattr(front_end, "STATE_DIR", d)
     monkeypatch.setattr(front_end, "THREADS_FILE", d / "threads.json")
-    monkeypatch.setattr(front_end, "FALLBACKS_FILE", d / "fallbacks.jsonl")
-    monkeypatch.setattr(front_end, "LAST_FAILURE_FILE", d / "last-failure")
 
 
 import annotate

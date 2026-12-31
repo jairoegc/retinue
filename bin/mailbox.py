@@ -1283,9 +1283,10 @@ class Store:
         Wakes are recorded here, before the plugin sends them, so a second
         call never wakes the same message twice.
         """
-        # The host's tick can only reach a session through its thread.
+        # The host's tick can only reach a session through its thread; the
+        # plugin asks for counts only, so there is one deliverer.
         self._threaded_only = bool(request.get("threaded_only"))
-        self._counts_only = not self._threaded_only and host_delivers()
+        self._counts_only = bool(request.get("counts_only"))
         self._tx()
         try:
             result = self._pending_locked(request)
@@ -1422,8 +1423,8 @@ class Store:
                     "UPDATE messages SET delivered_at=coalesce(delivered_at, ?) WHERE id=?",
                     (now, row["id"]),
                 )
-        # With the host delivering, a plugin only shows counts: two deliverers
-        # would race, and only the host can reach a thread.
+        # The plugin only shows counts: two deliverers would race, and only
+        # the host can reach a thread.
         if self._counts_only:
             return {"entries": entries, "wakes": [], "opens": []}
         # Each unread message wakes one session: one taking part in its thread,
@@ -2063,41 +2064,7 @@ def spawn_note(opener: str, session: str | None, thread: int, message: int) -> s
 # --[ 3. entry points ]---------------------------------------------------------
 
 
-def host_delivers() -> bool:
-    """True while the front-end runs OpenCode (est-6): mail_deliver.py wakes."""
-    try:
-        loaded = instance.load(instance.resolve_pointer(instance.POINTER))
-    except instance.InstanceError:
-        return False
-    return front_end.managed(loaded.data)
-
-
-def front_end_send(_store: "Store", request: dict) -> dict:
-    """Deliver a wake through the session's T3 Code thread.
-
-    The text is defused here as well: a turn T3 Code sends reaches the gate
-    as a plain prompt, without the plugin's agent mark, so the defused
-    lines are its only guard (as for every opener on the python side).
-    """
-    thread = request.get("thread")
-    if not isinstance(thread, str) or not thread:
-        raise MailboxError("front-end-send needs a thread.")
-    loaded = instance.load(instance.resolve_pointer(instance.POINTER))
-    if front_end.configured(loaded.data) is None:
-        raise MailboxError("no front-end is configured.")
-    t3 = front_end.T3Code.installed(loaded.home)
-    unhealthy = t3.health()
-    if unhealthy:
-        raise MailboxError(unhealthy)
-    try:
-        t3.send(thread, defuse(str(request.get("text") or "")))
-    except (RuntimeError, OSError) as exc:
-        raise MailboxError(f"thread send failed: {exc}") from exc
-    return {"sent": thread}
-
-
 API_OPS = {
-    "front-end-send": front_end_send,
     "post": Store.post,
     "inbox": Store.inbox,
     "resolve": Store.resolve,
@@ -2136,7 +2103,7 @@ def notify_operator(
         link = ""
         if session:
             try:
-                link = notify.session_link(notify.make_context().data, None, session)
+                link = notify.front_end_link(notify.make_context().data, session)
             except Exception:  # noqa: BLE001 - no link beats no notice
                 link = ""
         extra = {"link": link} if link else {}

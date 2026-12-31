@@ -49,7 +49,7 @@ plain "planner / admin / docs" office to a themed crew.
    │     never writes externally
    │
    ├─ bin/spawn.py open|handoff
-   │     a named session on the OpenCode server, open from any device
+   │     a named T3 Code thread, open from any device
    │
    └─ bin/schedule.py add|add-routine|list|remove
          systemd timers: an optional daily brief, bounded checks you ask
@@ -150,7 +150,7 @@ instance repo and approve the external import, and gate each agent repo
    agent: role, persona, home repo, tools, turn cap) and `prompts/`.
 
 2. **Point the engine at it.** One symlink, read by shells, timers and
-   server sessions alike:
+   front-end sessions alike:
 
    ```bash
    mkdir -p ~/.config/retinue
@@ -184,8 +184,14 @@ instance repo and approve the external import, and gate each agent repo
    a draft id, reply `approve <id>` on a line of its own, and the
    identical call runs once within 10 minutes.
 
-5. **Reach agents from your phone.** Every session lives on the OpenCode
-   server; open its web UI from the phone over your private network.
+5. **Reach agents from your phone.** Every session is a
+   [T3 Code](https://github.com/pingdotgg/t3code) thread; open T3 Code from
+   the phone over your private network. Set `front_end` to `"t3code"` in
+   `instance.json`, record the pinned version in
+   `services/t3code/version`, and point T3 Code's OpenCode provider at
+   `<engine>/bin/front_opencode.py` as its binary, with no server URL. Then
+   install the two host timers: `python3 bin/mail_deliver.py install` and
+   `python3 bin/session_spend.py install`.
 
 6. **Give agents their tools and skills.** In `roster.json`, an agent can
    list `toolsets` (named bundles from `toolsets.json`: `office`,
@@ -396,12 +402,12 @@ Copilot, Claude itself) behind the same gate. What exists:
   own config, data, state and cache per provider and organization; your real
   `HOME` stays), after the canary says the gate is live. `bin/headless.py`
   remains the one place that builds a Claude call.
-- **One server for everything**, `bin/oc_serve.py`: every provider and repo in
-  one OpenCode server you can open from a browser, the password typed at a
-  hidden prompt. Claude runs through OpenCode's built-in `claude-agent` provider
-  (your own `claude`, unmodified); `bin/claude_login.py` picks the right Claude
-  login for each session's organization. `spawn.py open --server <url>` opens an
-  agent as a session on it.
+- **One OpenCode, started by the front-end**, `bin/front_opencode.py`: the
+  pinned version with the gate, the plugins, the account environment and the
+  outer box, or nothing. No server of retinue's own runs. Claude runs through
+  OpenCode's built-in `claude-agent` provider (your own `claude`, unmodified);
+  `bin/claude_login.py` picks the right Claude login for each session's
+  organization. `spawn.py open` opens an agent as a thread.
 - **Per-session context**, `bin/session_context.py`, called by the plugin
   before the model is called: the session's provider must be approved for the
   repo's organization (the roster's approvals), or the session is refused with
@@ -410,14 +416,14 @@ Copilot, Claude itself) behind the same gate. What exists:
   from the organization's folder down to the session's, plus an optional
   operator layer (personal context files listed in the instance) that is
   included only when the provider is approved for the `personal` class. Title
-  generation is disabled in the server config because its request bypasses this
+  generation is disabled in the engine's configs because its request bypasses this
   hook.
 - A generated `AGENTS.md` mirror of a `CLAUDE.md` can be written and checked with
   `bin/agents_md.py` (and `doctor` flags a stale one), for tools such as Copilot
   and Codex that read `AGENTS.md`.
 
 Not built: a runtime router that picks the provider for a task, and metering of
-sessions started from the browser.
+sessions started by hand in the front-end.
 
 Try the plugin tests (they need bun and fail without it):
 
@@ -427,39 +433,38 @@ make test-plugin
 
 ### Account folders
 
-The OpenCode server keeps its working state in one folder per account under
-`~/.local/share/retinue/opencode/`, named `<provider>-<org>` (the shared
-server uses `server-retinue`). Inside:
+OpenCode keeps its working state in one folder per account under
+`~/.local/share/retinue/opencode/`, named `<provider>-<org>` (the one the
+front-end starts uses `front-retinue`). Inside:
 
-- `config/opencode.json`: the providers and the gate plugin the server loads.
+- `config/opencode.json`: the providers and the gate plugin it loads.
 - `data/opencode/opencode.db`: one database that holds the provider logins
   **and** the history of every session.
 - `state/` and `cache/`: OpenCode's own scratch space.
 
 Example. You log in to a provider once, with `opencode auth login`, typing the
-key at OpenCode's hidden prompt. The key lands in `opencode.db` of the server's
+key at OpenCode's hidden prompt. The key lands in `opencode.db` of that
 account folder. From then on, a session working on any repo runs as you. A tool
 call that read that folder (`cat ~/.local/share/retinue/opencode/<account>/data/opencode/opencode.db`)
 could pull out the key, or the history of another repo's session, and send it to
 whatever model that session uses.
 
 Delegated runs read their own accounts, one per provider and org
-(`<provider>-<org>`), so the server's login does not reach them. Log those
+(`<provider>-<org>`), so the interactive login does not reach them. Log those
 in with `python3 bin/oc_auth.py --account <provider>`: one prompt per org
 whose provider list names the provider (`--org <org>` for just one). Each
 account keeps its own store, so the key is typed once per org.
 
 The secrets guard denies any tool call that
 names the folder. It also denies reading `/proc/<pid>/environ`, which would
-expose the server's web password, and any command that names
-`OPENCODE_SERVER_PASSWORD`.
+expose another process's environment.
 
 What it does not stop: it matches text, so a command that builds the path at
 runtime gets past it. Ordinary environment variables are visible to a shell
 tool (checked), so provider keys go through `opencode auth login`, never
 through an environment variable.
 
-### Session box (one server, several organizations)
+### Session box (one OpenCode, several organizations)
 
 Off by default. With an organization listed, every shell command and file tool
 of a session in that organization's folders sees its own organization and no
@@ -478,7 +483,7 @@ Turn it on one organization at a time:
    ```
 
 3. List the organization in `services.gate.session_sandbox` in `instance.json`,
-   then restart the server.
+   then restart the front-end.
 4. Run `python3 bin/doctor.py --area session-box`: it tries one boxed command
    that must work and one that must not.
 
@@ -509,14 +514,14 @@ Runtime state (sessions, spawned sessions, delegations, schedule, dev tasks,
 health, ledgers, brief runs, knowledge proposals) is machine-local and lives
 in `~/.local/state/retinue/`. An instance from before that change keeps it
 in `shared-context/` until `python3 bin/migrate_state.py run` moves it (`plan`
-first; stop the OpenCode server; `rollback` undoes it); `bin/state_paths.py`
+first; stop the front-end; `rollback` undoes it); `bin/state_paths.py`
 reads only the location the migration's marker names.
 
 `instance.json` may name the OpenCode executable under `opencode.bin` (an
 absolute path, `~` allowed). `null`, the example's value, uses the first
 `opencode` on PATH; a path that is wrong is refused, never replaced by
-another version from PATH. Delegation, session opening, the server, the
-account wrapper and `oc_service.py install` all read it from there.
+another version from PATH. Delegation, session opening and the front-end's
+wrapper all read it from there.
 
 `instructions.max_bytes` is the byte budget of the orchestrator's flattened
 instructions (`CLAUDE.md` with its imports). `null`, the example's value,
@@ -639,8 +644,8 @@ plugin tool ids, the config/state/data folders) is built from
 `bin/product.py`, with `gate/opencode/product.ts` as the plugin's twin. A
 machine set up under an earlier name moves with
 `python3 bin/migrate_name.py plan --from <old>`, then `apply`; `reverse`
-undoes it from the saved plan. It stops and restarts the units, the
-OpenCode server among them, so run it from a plain terminal.
+undoes it from the saved plan. It stops and restarts the units, so run it
+from a plain terminal.
 
 ## License
 

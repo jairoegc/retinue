@@ -1,26 +1,22 @@
 # ----------------------------------------------------------------------------
 #  FILE     front_end.py
-#  PURPOSE  The one seam that opens a retinue session: as a front-end thread
-#           when the instance names a healthy front-end, else directly on the
-#           OpenCode server.
+#  PURPOSE  The one seam that opens a retinue session: as a front-end thread.
 #  PART OF  retinue
 #  CREATED  2026-11-28
 # ----------------------------------------------------------------------------
-#  WHY      T3 Code shows only the threads it started. Opening through its
-#           host CLI makes every retinue session a thread on the desktop and
-#           the phone, on the same gated server (change t3code-front-end).
-#  READ     `open_session()` is the only entry. It never changes what a
-#           session may do: the gate sees the same folder, model and text
-#           either way. Any doubt about the front-end means the direct path.
+#  WHY      T3 Code manages the only OpenCode server and shows only the
+#           threads it started. Opening through its host CLI makes every
+#           retinue session a thread on the desktop and the phone.
+#  READ     `open_managed()` opens, `send_managed()` gives a turn,
+#           `close_managed()` forgets. None changes what a session may do.
 #  GOTCHA   The gate refuses the front-end CLI in every tool call. It runs
 #           here only, inside engine scripts whose arguments are already
 #           policy-checked (plan, roster, budget); no model chooses them.
-#  GOTCHA   Probed on 0.1.13 (tasks 1.3, 1.5): `thread start --json` names
-#           the thread only, so the session is found on the server by title
-#           and folder; T3 Code runs a thread at the root of the project
+#  GOTCHA   Probed on 0.1.13: `thread start --json` names the thread only,
+#           hence the mark; T3 Code runs a thread at the root of the project
 #           that holds the path, so the folder is added as its own project
-#           first (else a repo or worktree runs in its parent); the CLI has no verb to stop or delete a thread, so
-#           close removes the session and the thread stays in T3 Code.
+#           first (else a repo or worktree runs in its parent); the CLI has no
+#           verb to stop or delete a thread, so close leaves it in T3 Code.
 # ----------------------------------------------------------------------------
 
 import json
@@ -42,12 +38,7 @@ KNOWN = (T3CODE,)
 STATE_DIR = product.state_dir() / "front-end"
 # session id -> thread id, for close. Written only here.
 THREADS_FILE = STATE_DIR / "threads.json"
-# One line per open that went direct although a front-end is named.
-FALLBACKS_FILE = STATE_DIR / "fallbacks.jsonl"
-LAST_FAILURE_FILE = STATE_DIR / "last-failure"
-COOLDOWN_SECONDS = 60
 START_TIMEOUT_SECONDS = 30
-LOOKUP_WINDOW_SECONDS = 30
 RULES_HEADING = "## Folder rules (this folder has no AGENTS.md)"
 
 Run = Callable[..., subprocess.CompletedProcess]
@@ -56,9 +47,7 @@ Run = Callable[..., subprocess.CompletedProcess]
 @dataclass(frozen=True)
 class Opened:
     session_id: str
-    via: str  # "t3code" or "server"
-    thread_id: str | None = None
-    reason: str = ""
+    thread_id: str
 
 
 # --[ 1. configuration ]-------------------------------------------------------
@@ -70,7 +59,7 @@ def configured(data: dict | None) -> str | None:
     if name in (None, "", "none"):
         return None
     if name not in KNOWN:
-        logger.warning("Unknown front_end %r in instance.json; opening direct", name)
+        logger.warning("Unknown front_end %r in instance.json; ignored", name)
         return None
     return name
 
@@ -80,12 +69,6 @@ def pinned_version(instance_home: Path | None) -> str | None:
         return None
     pin = Path(instance_home) / "services" / T3CODE / "version"
     return pin.read_text().strip() if pin.is_file() else None
-
-
-def managed(data: dict | None) -> bool:
-    """True when the front-end runs OpenCode and we run no server (est-6)."""
-    block = (data or {}).get("opencode") or {}
-    return configured(data) is not None and block.get("managed_by") == "front-end"
 
 
 # --[ 2. the T3 Code client ]--------------------------------------------------
@@ -172,7 +155,7 @@ class T3Code:
         out = self._call(args, stdin=text, timeout=START_TIMEOUT_SECONDS)
         payload = json.loads(out or "{}")
         if not isinstance(payload, dict):
-            raise RuntimeError(  # noqa: TRY004, the caller falls back on RuntimeError
+            raise RuntimeError(  # noqa: TRY004, the caller reports a RuntimeError
                 "t3 thread start printed no JSON object"
             )
         thread = thread_id_of(payload)
@@ -211,45 +194,14 @@ def bind(session_id: str, thread_id: str) -> None:
     _write_threads(threads)
 
 
-def recent_failure(now: float) -> bool:
-    try:
-        return now - float(LAST_FAILURE_FILE.read_text()) < COOLDOWN_SECONDS
-    except (OSError, ValueError):
-        return False
-
-
-def note_fallback(name: str, reason: str, now: float, failed: bool) -> None:
-    STATE_DIR.mkdir(parents=True, exist_ok=True)
-    with FALLBACKS_FILE.open("a") as out:
-        out.write(json.dumps({"at": now, "name": name, "reason": reason}) + "\n")
-    if failed:
-        LAST_FAILURE_FILE.write_text(str(now))
-    logger.warning("Opening %r directly on the server: %s", name, reason)
-
-
-def fallbacks_since(since: float) -> list:
-    try:
-        lines = FALLBACKS_FILE.read_text().splitlines()
-    except OSError:
-        return []
-    out = []
-    for line in lines:
-        try:
-            entry = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(entry, dict) and float(entry.get("at", 0)) >= since:
-            out.append(entry)
-    return out
-
-
-def _records_client(client) -> bool:
-    import records_client
-
-    return isinstance(client, records_client.RecordsClient)
-
-
 # --[ 4. the seam ]------------------------------------------------------------
+#
+# The front-end runs OpenCode, so a session is found by the mark its first
+# message carries, in the records the plugin writes. No fallback: a failure is
+# the caller's to report.
+
+
+RECORD_WAIT_SECONDS = 60
 
 
 def first_message(text: str, instructions: str | None) -> str:
@@ -257,130 +209,6 @@ def first_message(text: str, instructions: str | None) -> str:
     if instructions is None:
         return text
     return f"{RULES_HEADING}\n\n{instructions}\n\n---\n\n{text}"
-
-
-def session_by_title(client, name: str, cwd: Path, after: float) -> str | None:
-    """The one session titled `name` in `cwd`, created since `after`."""
-    deadline = time.time() + LOOKUP_WINDOW_SECONDS
-    while True:
-        found = [
-            s.get("id")
-            for s in client.list_sessions()
-            if s.get("title") == name
-            and str((s.get("location") or {}).get("directory") or "") == str(cwd)
-            and ((s.get("time") or {}).get("created") or 0) / 1000.0 >= after - 1
-        ]
-        if len(found) == 1:
-            return found[0]
-        if len(found) > 1 or time.time() >= deadline:
-            return None
-        time.sleep(0.5)
-
-
-def start_thread(
-    client,
-    cwd: Path,
-    name: str,
-    model: str,
-    text: str,
-    t3: "T3Code | None",
-    now: Callable[[], float] = time.time,
-) -> "Opened | str":
-    """Open a session as a T3 Code thread; a string is why to go direct.
-
-    The text is the whole first message (instructions already led in).
-    Raises RuntimeError when the thread started but its session was not
-    found: going direct then would run the task twice.
-    """
-    if _records_client(client):
-        # No server to fall back to: a failure is the caller's to report.
-        return open_managed(client.loaded, cwd, name, model, text, t3=t3)
-    if recent_failure(now()):
-        return "the front-end failed less than a minute ago"
-    if t3 is None:
-        return "no front-end client"
-    unhealthy = t3.health()
-    if unhealthy:
-        _note_failure(now())
-        return unhealthy
-    started = now()
-    try:
-        thread, session_id = t3.start(cwd, name, model, text)
-    except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as exc:
-        _note_failure(now())
-        return f"thread start failed: {exc}"
-    if session_id is None:
-        try:
-            session_id = session_by_title(client, name, cwd, started)
-        except RuntimeError as exc:
-            logger.warning("Session lookup for %r failed: %s", name, exc)
-        if session_id is None:
-            # The thread is running and cannot be stopped from the CLI: a
-            # direct session now would run the same task twice.
-            note_fallback(name, "the thread's session could not be found", now(), True)
-            raise RuntimeError(
-                f"T3 Code thread {thread} started, but its session was not found "
-                "on the server; follow it in T3 Code"
-            )
-    threads = _read_threads()
-    threads[session_id] = thread
-    _write_threads(threads)
-    logger.info("Opened %r as T3 Code thread %s (%s)", name, thread, session_id)
-    return Opened(session_id, T3CODE, thread, "")
-
-
-def _note_failure(at: float) -> None:
-    STATE_DIR.mkdir(parents=True, exist_ok=True)
-    LAST_FAILURE_FILE.write_text(str(at))
-
-
-def open_session(
-    front_end: str | None,
-    client,
-    cwd: Path,
-    name: str,
-    model: str,
-    text: str,
-    instructions: str | None,
-    t3: "T3Code | None" = None,
-    now: Callable[[], float] = time.time,
-) -> Opened:
-    """Open a session through the front-end, or directly on the server.
-
-    `client` is the server's `oc_service.ServerClient`. Errors from the
-    direct path propagate (RuntimeError); front-end errors only fall back.
-    """
-
-    def direct(reason: str) -> Opened:
-        if front_end is not None:
-            note_fallback(name, reason, now(), False)
-        session_id = client.open_session(
-            name, cwd, model, text, instructions=instructions
-        )
-        return Opened(session_id, "server", None, reason)
-
-    if front_end is None or _records_client(client):
-        # A records client opens a thread itself, rules included.
-        return (
-            direct("")
-            if front_end is None
-            else open_managed(client.loaded, cwd, name, model, text, instructions, t3)
-        )
-    got = start_thread(
-        client, cwd, name, model, first_message(text, instructions), t3, now
-    )
-    if isinstance(got, str):
-        return direct(got)
-    return got
-
-
-# --[ 5. the same, with no server of our own (est-6) ]--------------------------
-#
-# The front-end runs OpenCode, so a session is found by the mark its first
-# message carries, in the records the plugin writes. No fallback: a failure is
-# the caller's to report.
-
-RECORD_WAIT_SECONDS = 60
 
 
 def open_managed(
@@ -421,7 +249,7 @@ def open_managed(
                 )
             time.sleep(0.5)
     bind(session_id, thread)
-    return Opened(session_id, T3CODE, thread)
+    return Opened(session_id, thread)
 
 
 def send_managed(session_id: str, text: str, t3: "T3Code") -> None:

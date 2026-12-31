@@ -38,10 +38,10 @@ export async function setupRetinue(
   link: () => Promise<GateLink> = linkGate,
 ): Promise<void> {
   const gate = await link()
-  // Before the session check and not caught: a boxed server whose path check
+  // Before the session check and not caught: a boxed OpenCode whose path check
   // cannot register must not have its sessions accepted.
   if (process.env[BOX_ENV]) await registerSessionBox(ctx as any, pythonGuard(engineDir))
-  // Keyed by folder: `opencode serve` sets this plugin up once per folder.
+  // Keyed by folder: OpenCode sets this plugin up once per folder.
   gate.registerSessionCheck(NAME, ctx.location.directory, sessionContextHook(engineDir, ctx.location.directory))
   try {
     await ctx.session.hook("context", personaContextHook(engineDir, ctx.location.directory))
