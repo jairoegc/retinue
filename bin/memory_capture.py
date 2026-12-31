@@ -246,7 +246,9 @@ def extract(said: list, operator: bool) -> list:
                 ]
             continue
         wanted = {"key learnings": "learning"}
-        if OBJECTIVE.search(text):
+        # Without an operator the summary's bullets are the task's own
+        # instructions, not anything to remember.
+        if operator and OBJECTIVE.search(text):
             wanted.update(SUMMARY_KINDS)
         notes += [(k, b, "", when) for k, b in section_bullets(text, wanted)]
         if role == "assistant":

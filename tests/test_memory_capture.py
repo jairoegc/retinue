@@ -159,6 +159,12 @@ def test_a_subagent_or_delegated_session_has_no_operator(world):
     assert world.notes() == []
 
 
+def test_a_subagents_task_instructions_are_not_notes(world):
+    world.session("ses_child", user("go"), summary(RULE), parent="ses_p")
+    world.run()
+    assert world.notes() == []
+
+
 def test_a_secret_is_never_stored(world):
     key = "sk-" + "a1B2c3D4" * 5
     world.session("ses_a", user("go"), summary(f"The deploy key is {key} for now."))
