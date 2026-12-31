@@ -11,9 +11,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "bin"))
 
-import instance  # noqa: E402
-import memory_capture as mc  # noqa: E402
-import memory_notes  # noqa: E402
+import instance
+import memory_capture as mc
+import memory_notes
 
 loaded = instance.current_or_exit()
 delegated = mc.delegated_sessions(loaded)
