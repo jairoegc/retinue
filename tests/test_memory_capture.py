@@ -145,6 +145,20 @@ def test_agent_pasted_or_ordinary_text_is_not_a_correction(world, text):
     assert world.notes() == []
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "aunque los approve id ya no los usamos, usamos las cards",
+        "vamos no eximiremos grant",
+        "we don't promote to the release branch yet",
+    ],
+)
+def test_a_correction_said_mid_line_is_kept(world, text):
+    world.session("ses_a", user("go"), assistant("Ok."), user(text))
+    world.run()
+    assert [n["text"] for n in world.notes()] == [text]
+
+
 def test_a_subagent_or_delegated_session_has_no_operator(world):
     line = user("Never push to the release branch.")
     world.session("ses_a", user("go"), assistant("Ok."), line, parent="ses_p")

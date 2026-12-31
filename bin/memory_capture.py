@@ -17,7 +17,7 @@
 """Capture and review memory notes.
 
 Usage:
-    python3 bin/memory_capture.py run     # one pass
+    python3 bin/memory_capture.py run     # one pass; --again re-reads all
     python3 bin/memory_capture.py install # write and enable the user units
     python3 bin/memory_capture.py units   # print the user units, install nothing
 """
@@ -199,6 +199,16 @@ CORRECTION = re.compile(
     r"quiero|debes|es as[ií])\b)",
     re.IGNORECASE,
 )
+# Said anywhere in a line. Wide on purpose: only the operator confirms a note,
+# so a wrong match costs one line in their list.
+CHANGED = re.compile(
+    r"\b(?:ya no|no longer|not anymore|mejor no|no quiero|no queremos|prefiero|"
+    r"preferimos|recuerda que|acu[eé]rdate|a partir de ahora|de ahora en adelante|"
+    r"en vez de|en lugar de|siempre|nunca|we (?:don't|do not|no longer)|"
+    r"i (?:don't want|prefer)|remember that|from now on|instead of|always|never)\b"
+    r"|^vamos,? no\b",
+    re.IGNORECASE,
+)
 QUOTED = re.compile(
     r"```.*?(?:```|\Z)|<pasted_content.*?</pasted_content[^>]*>", re.DOTALL
 )
@@ -225,7 +235,9 @@ def corrections(text: str):
         return
     for line in QUOTED.sub("", text).splitlines():
         line = line.strip()
-        if 12 < len(line) <= NOTE_CHARS and CORRECTION.match(line):
+        if not 12 < len(line) <= NOTE_CHARS or line.endswith("?"):
+            continue
+        if CORRECTION.match(line) or CHANGED.search(line):
             yield line
 
 
@@ -388,7 +400,8 @@ def review(db, binary: Path, store: Path, ask) -> bool:
         False when the model failed.
     """
     waiting = db.execute(
-        "SELECT id FROM notes WHERE reviewed=0 AND status!='joined' ORDER BY date, id"
+        "SELECT id FROM notes WHERE reviewed=0"
+        " AND status IN ('candidate','confirmed') ORDER BY date, id"
     ).fetchall()
     for (note_id,) in waiting:
         row = memory_notes.note(db, note_id)
@@ -412,12 +425,19 @@ def review(db, binary: Path, store: Path, ask) -> bool:
 
 
 def run(
-    loaded, *, databases: list, binary: Path | None, ask, now: float | None = None
+    loaded,
+    *,
+    databases: list,
+    binary: Path | None,
+    ask,
+    now: float | None = None,
+    again: bool = False,
 ) -> dict:
     """One pass: capture, mirror into Engram, review, mirror again.
 
     Args:
         ask: the local model, or None when it does not answer.
+        again: read every session anew; notes already kept are not repeated.
     """
     now = time.time() if now is None else now
     orgs = loaded.memory_orgs()
@@ -435,8 +455,11 @@ def run(
     for org in orgs:
         store = memory_notes.store_dir(loaded, org)
         stores[org] = (memory_notes.open_db(store), store)
+        if again:
+            stores[org][0].execute("DELETE FROM seen")
     try:
         done = capture(loaded, {**stores, "binary": binary}, found, now)
+        logger.info("captured %s; reviewing", done)
         answered = ask is not None
         for db, store in stores.values():
             if binary is None:
@@ -491,6 +514,7 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(name)s: %(message)s")
     parser = argparse.ArgumentParser(prog="memory_capture.py")
     parser.add_argument("action", choices=("run", "units", "install"))
+    parser.add_argument("--again", action="store_true", help="re-read all sessions")
     args = parser.parse_args(argv)
     loaded = instance.current_or_exit()
     if args.action == "units":
@@ -511,6 +535,7 @@ def main(argv: list[str] | None = None) -> int:
         databases=databases(),
         binary=binary,
         ask=local_model(loaded.roster),
+        again=args.again,
     )
     logger.info("%s", done)
     return 0

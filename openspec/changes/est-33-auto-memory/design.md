@@ -29,7 +29,10 @@ after task 1.)
 ### D5. Corrections are kept as the operator wrote them
 A correction is an operator line that code matches by pattern, stored
 literally with the sentence it answers. It is still a candidate: the T1
-memory spike turned "do 1" into a standing preference.
+memory spike turned "do 1" into a standing preference. The pattern is wide
+(a change said mid-line counts): on real sessions, matching only how a line
+opens found nothing in 442 replies, and a wrong match is never confirmed by
+itself.
 
 ### D6. Secrets and origin
 Every note passes the secrets guard before it is stored, and keeps its agent,
