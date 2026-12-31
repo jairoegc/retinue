@@ -46,11 +46,8 @@ def test_record_holds_no_tool_input(run_hook, home):
     [
         ({"tool_name": "Bash",
           "tool_input": {"command": "git push origin x"}}, "git push"),
-        ({"tool_name": "Bash", "tool_input": {"command": "gh pr create --fill"}}, "pr"),
         ({"tool_name": "mcp__claude_ai_Atlassian_Rovo__createJiraIssue",
           "tool_input": {"summary": "x"}}, "jira"),
-        ({"tool_name": "mcp__claude_ai_Atlassian_Rovo__updateConfluencePage",
-          "tool_input": {"body": "x"}}, "confluence"),
         ({"tool_name": "mcp__claude_ai_Microsoft_365__teams_send_chat_message",
           "tool_input": {"text": "x"}}, "chat"),
         ({"tool_name": "Bash",

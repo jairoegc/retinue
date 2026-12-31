@@ -24,6 +24,8 @@ versions follow [Semantic Versioning](https://semver.org/).
   corrections and key learnings from past sessions as candidates; only
   `bin/memory_notes.py confirm` confirms one, and a session starts
   with its agent's confirmed notes. The doctor's `memory` area covers it.
+- **Pull request, Confluence and Atlassian writes raise no card** in an
+  interactive session (gate 0.3.9, EST-31). Delegated runs still refuse them.
 - **Renaming a session raises no card again** on OpenCode 2.6.7 (gate 0.3.7).
 - **`bin/front_opencode.py`: the OpenCode a front-end starts itself** (EST-6
   2.1): pinned version, gate and plugins, account and outer box, or nothing.

@@ -25,9 +25,6 @@ def draft(result: dict) -> str:
         "git -C ../repo push",
         "git -c core.x=y push --force-with-lease",
         "git add . && git commit -m wip && git push",
-        "gh pr create --fill",
-        "gh pr merge 12 --squash",
-        "gh pr comment 12 --body hi",
         "gh issue close 7",
         # Every gh family writes unless its verb says otherwise (2.7).
         "gh repo create o/r --private --source /tmp/x --remote origin",
@@ -61,6 +58,15 @@ def test_shell_external_writes_need_approval(run_hook, command):
     result = run_hook(HOOK, bash(command))
     assert decision(result) == "deny"
     assert "draft id" in reason(result)
+
+
+@pytest.mark.parametrize(
+    "command",
+    ["gh pr create --fill", "gh pr merge 12 --squash", "gh pr comment 12 --body hi"],
+)
+def test_pull_requests_pass_without_a_card(run_hook, command):
+    """A kind the operator stopped asking about (EST-31)."""
+    assert decision(run_hook(HOOK, bash(command))) == "allow"
 
 
 @pytest.mark.parametrize(

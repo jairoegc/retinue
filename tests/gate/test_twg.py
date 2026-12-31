@@ -126,12 +126,6 @@ def test_reads_help_and_diagnostics_pass(run, command):
     [
         "twg jira workitem create --project ACME --summary x",
         "twg jira workitem comment add ACME-1 --body hi",
-        "twg confluence page update 42 --body x",
-        "twg -o json confluence page update 42",
-        "twg --mode agent confluence page update 42",
-        "twg insights query sql 'select 1'",
-        "twg insights query ai x",
-        "twg login --force",
         "twg jira workitem frobnicate ACME-1",
         "twg jira --bogus get workitem",
         # Greedy option-argument: this sets the summary, it isn't help.
@@ -144,6 +138,22 @@ def test_writes_unknown_and_unmatched_need_approval(run, command):
     result = run(command)
     assert decision(result) == "deny"
     assert "draft id" in reason(result)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "twg confluence page update 42 --body x",
+        "twg -o json confluence page update 42",
+        "twg --mode agent confluence page update 42",
+        "twg insights query sql 'select 1'",
+        "twg insights query ai x",
+        "twg login --force",
+    ],
+)
+def test_exempted_kinds_pass_without_a_card(run, command):
+    """Confluence and Atlassian, by the operator's choice (EST-31)."""
+    assert decision(run(command)) == "allow"
 
 
 def test_full_path_is_judged_like_the_name(run_hook, stub):
@@ -266,7 +276,8 @@ def test_org_session_reads(run, scoped):
 
 def test_org_session_write_still_drafts(run, scoped):
     result = run(
-        "twg confluence page update 42", project_dir=str(scoped / "acme/planning")
+        "twg jira workitem create --summary x",
+        project_dir=str(scoped / "acme/planning"),
     )
     assert decision(result) == "deny"
     assert "draft id" in reason(result)
