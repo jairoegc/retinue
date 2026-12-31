@@ -218,6 +218,11 @@ def expand_placeholders(roster: dict) -> dict:
 # a name resolves to.
 
 
+# Skills the engine once shipped. Rosters still list them, so a listed one that
+# no source offers is dropped instead of refusing the instance.
+RETIRED_SKILLS = ("learn",)
+
+
 @dataclass(frozen=True)
 class SkillSource:
     """Where one skill name resolved: its folder and its source label."""
@@ -286,7 +291,7 @@ def skill_roots(home: Path | None) -> list:
 
 
 def validate_skills(roster: dict, sources: dict | None = None) -> dict:
-    """Refuse skill names no source offers.
+    """Refuse skill names no source offers, and drop the retired ones.
 
     Args:
         sources: skill_sources() output; None means engine skills only.
@@ -297,6 +302,10 @@ def validate_skills(roster: dict, sources: dict | None = None) -> dict:
     available = skill_sources(None) if sources is None else sources
     for agent_id, agent in roster["agents"].items():
         own = agent_skill_sources(available, Path(agent.get("home", "~/.nowhere")))
+        if "skills" in agent:
+            agent["skills"] = [
+                n for n in agent["skills"] if n in own or n not in RETIRED_SKILLS
+            ]
         unknown = [name for name in agent.get("skills", []) if name not in own]
         if unknown:
             raise InstanceError(

@@ -24,7 +24,7 @@ its replacement works. Steps close on a check, not on time passing (operator,
 | 3 | EST-6 `t3-only-server` | 1, 2b | summon, mail, dev task, approved push and phone work through T3 | done, archived |
 | 4 | EST-31 `native-cards` (gate) | 2b, 3 | fewer cards, none passing without one | outlined |
 | 5 | EST-32 `retire-orchestrator` | 3, 4 | nothing it did is missing elsewhere | outlined |
-| 6 | EST-33 `auto-memory` | 3 | memory covers what `learn` did, then `learn` goes | outlined |
+| 6 | EST-33 `auto-memory` | 3 | memory covers what `learn` did, then `learn` goes | `learn` removed, memory on for two orgs; other orgs open |
 | 7 | EST-34 `retire-unused` | 5 | the operator picks what to remove | outlined |
 | 8 | EST-35 `cross-org-messages` | 4, 5 | live question and answer across orgs | outlined |
 | 9 | EST-12 `product-boundaries` | 5 | | draft, no specs |
@@ -52,8 +52,6 @@ prompt tools; EST-31 gets per-call ids in Code Mode.
   front-end: the box hides that folder, which holds every org's attachments.
   A false refusal (EST-11).
 
-- `learn.py commit` only appends to `LEARNED.md`; it needs a card target and a
-  size budget check.
 - The state-owner guard asks to "declare an owner" for engine files; it should
   say they are the engine's.
 - Nothing reports the tokens of a turn that mail woke, so a thread's token
@@ -75,7 +73,7 @@ packaging, renaming the instance.
 Continuous deployment for the operator's own repos; Codex and Copilot
 adapters; mixed pulse sources; a phone path; dev tasks on the harness; skills
 linking; a done table generated from the archive; a task board; a doctor check
-for drift (`dev` ahead of `prod`, unmerged `learn-*` branches); a standard
+for drift (`dev` ahead of `prod`, unmerged branches); a standard
 local tier.
 
 ## Open questions

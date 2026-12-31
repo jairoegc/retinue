@@ -226,6 +226,6 @@ def test_server_names_skip_disabled_servers():
     assert p.server_names(block) == ["atlassian"]
 
 
-@pytest.mark.parametrize("tool", ["Read", "Write", "Bash", "Skill(learn)"])
+@pytest.mark.parametrize("tool", ["Read", "Write", "Bash", "Skill(consult-docs)"])
 def test_every_mapped_row_is_reachable(tool):
     assert p.tool_rules(tool, [], HOME) is not None

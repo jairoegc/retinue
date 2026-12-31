@@ -37,7 +37,7 @@ import cast
 import ledger
 import runtime
 import state_paths
-from addressing import AddressError, Directory, main_repo  # noqa: F401 (learn.py)
+from addressing import AddressError, Directory
 from delegate import check_provider_policy
 from instance import read_roster
 from model_tiers import (

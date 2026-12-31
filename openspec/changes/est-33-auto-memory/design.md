@@ -26,13 +26,12 @@ archived on the model's word: recall shows each note's date and the operator
 archives. With no model the note waits as a candidate. (Operator, 2026-12-31,
 after task 1.)
 
-### D5. Corrections are kept as the operator wrote them
-A correction is an operator line that code matches by pattern, stored
-literally with the sentence it answers. It is still a candidate: the T1
-memory spike turned "do 1" into a standing preference. The pattern is wide
-(a change said mid-line counts): on real sessions, matching only how a line
-opens found nothing in 442 replies, and a wrong match is never confirmed by
-itself.
+### D5. Corrections are not captured
+Code first matched the operator's correcting lines by pattern. On real
+sessions 442 operator replies gave one match, and it was not a preference.
+Compaction summaries already carry the operator's preferences, so only
+summaries and `Key Learnings` are read. The `context` column stays in the
+database, empty: existing stores have it. (Operator, 2026-12-31.)
 
 ### D6. Secrets and origin
 Every note passes the secrets guard before it is stored, and keeps its agent,
@@ -44,6 +43,15 @@ sessions, so they are in `notes.db` in the org's store folder. Each note is
 mirrored into Engram, labelled with its status, for search. A joined note
 stays in `notes.db` and leaves Engram. A subagent or fork counts as its
 source session. Implicit (unrecruited) agents are not captured.
+
+### D8. `learn` goes before the lines are imported
+The engine's `learn` code is removed now. Its `LEARNED.md` files, their import
+lines and its branches are not touched: the files keep loading through their
+repo's `CLAUDE.md` import, which needs none of that code. When their org's
+memory is turned on, the lines are imported as confirmed notes and the import
+line is removed (task 8). Open learn branches are reviewed with plain git
+before or at that point. Rosters that still list the `learn` skill load: the
+engine drops the retired name. (Operator, 2026-12-31.)
 
 ## Task 1 results (2026-12-31): the comparison is not good enough as designed
 

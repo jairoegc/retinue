@@ -18,6 +18,16 @@ ENTRY = {"commit": "c" * 40}
 
 
 @pytest.fixture
+def running_skill(tmp_path, monkeypatch):
+    """A running engine with one skill: the real one ships none. Asked for
+    before `adopted`, so the installed version holds it too."""
+    engine = tmp_path / "running"
+    (engine / "skills/demo").mkdir(parents=True)
+    (engine / "skills/demo/SKILL.md").write_text("x\n")
+    monkeypatch.setattr(instance, "ENGINE_HOME", engine)
+
+
+@pytest.fixture
 def adopted(tmp_path):
     """An instance whose release.json adopts engine 0.2.0, installed as a
     copy of the running engine's skills folder names."""
@@ -28,7 +38,7 @@ def adopted(tmp_path):
     for name in instance._skills_under(instance.ENGINE_HOME):
         (version / "skills" / name).mkdir(parents=True)
         (version / "skills" / name / "SKILL.md").write_text("---\nname: x\n---\n")
-    (version / "bin").mkdir()
+    (version / "bin").mkdir(parents=True)
     (opt / "engine/current").symlink_to("0.2.0")
     data = {"opt": str(opt), "products": {"engine": {**ENTRY, "version": "0.2.0"}}}
     (home / "release.json").write_text(json.dumps(data))
@@ -62,14 +72,14 @@ def test_stable_dir_follows_a_dev_checkout(tmp_path, adopted):
     assert release.stable_dir("engine", Path("/running"), path) == tmp_path
 
 
-def test_without_release_json_paths_stay_the_running_engine(tmp_path):
+def test_without_release_json_paths_stay_the_running_engine(running_skill, tmp_path):
     assert instance.engine_dir(tmp_path) == instance.ENGINE_HOME
     sources = instance.skill_sources(tmp_path)
     engine = [s.folder for s in sources.values() if s.source == "engine"]
     assert engine and all(f.parent == instance.ENGINE_HOME / "skills" for f in engine)
 
 
-def test_engine_skills_link_through_current(adopted):
+def test_engine_skills_link_through_current(running_skill, adopted):
     sources = instance.skill_sources(adopted["home"])
     engine = [s.folder for s in sources.values() if s.source == "engine"]
     assert engine and all(f.parent == adopted["current"] / "skills" for f in engine)
@@ -78,7 +88,9 @@ def test_engine_skills_link_through_current(adopted):
     assert roots[-2:] == [adopted["current"] / "skills", instance.ENGINE_HOME / "skills"]  # fmt: skip
 
 
-def test_link_agent_writes_current_and_relinks_a_resolved_link(tmp_path, adopted):
+def test_link_agent_writes_current_and_relinks_a_resolved_link(
+    running_skill, tmp_path, adopted
+):
     name = min(instance._skills_under(instance.ENGINE_HOME))
     agent = tmp_path / "agent"
     folder = agent / ".claude/skills"

@@ -410,10 +410,10 @@ def test_unknown_agent_role_names_agent_and_lists_valid_roles(copy):
     assert "developer" in str(exc.value)
 
 
-def test_role_defaults_union_toolsets_and_skills(copy):
+def test_role_defaults_union_toolsets_and_skills(copy, engine_skill):
     (copy / "skills" / "expenses").mkdir(parents=True)
     (copy / "skills" / "expenses" / "SKILL.md").write_text("# expenses\n")
-    add_role(copy, "bookkeeper", {"toolsets": ["web-research"], "skills": ["learn"]})
+    add_role(copy, "bookkeeper", {"toolsets": ["web-research"], "skills": ["demo"]})
     add_agent(
         copy,
         "fin@personal",
@@ -428,7 +428,7 @@ def test_role_defaults_union_toolsets_and_skills(copy):
     agent = instance.load(copy).agent("fin@personal")
     assert "WebFetch" in agent["allowed_tools"]
     assert "Skill" in agent["allowed_tools"]
-    assert set(agent["skills"]) == {"expenses", "learn"}
+    assert set(agent["skills"]) == {"expenses", "demo"}
 
 
 def test_agent_tools_and_turns_win_over_role_defaults(copy):
@@ -653,7 +653,7 @@ def add_skill(base, name):
     return folder
 
 
-def test_skill_from_the_instance_resolves_to_it(copy):
+def test_skill_from_the_instance_resolves_to_it(copy, engine_skill):
     invoices = add_skill(copy, "invoices")
     add_agent(copy, "fin@acme", {
         "role": "docs", "home": "~/f", "org": "acme", "skills": ["invoices"],
@@ -661,7 +661,7 @@ def test_skill_from_the_instance_resolves_to_it(copy):
     sources = instance.load(copy).skill_sources()
     assert sources["invoices"].source == "instance"
     assert sources["invoices"].folder.resolve() == invoices.resolve()
-    assert sources["learn"].source == "engine"
+    assert sources["demo"].source == "engine"
 
 
 def test_skill_typo_names_agent_and_skill(copy):
@@ -673,20 +673,34 @@ def test_skill_typo_names_agent_and_skill(copy):
         instance.load(copy)
 
 
-def test_skill_shadowing_the_engine_needs_the_override(copy):
+def test_a_retired_engine_skill_still_listed_is_dropped(copy):
+    add_skill(copy, "invoices")
+    add_agent(copy, "fin@acme", {
+        "role": "docs", "home": "~/f", "org": "acme", "skills": ["learn", "invoices"],
+    })  # fmt: skip
+    assert instance.load(copy).agent("fin@acme")["skills"] == ["invoices"]
+
+
+def test_an_instance_skill_with_a_retired_name_is_kept(copy):
     add_skill(copy, "learn")
-    with pytest.raises(
-        instance.InstanceError, match="instance and engine.*skill:learn"
-    ):
+    add_agent(copy, "fin@acme", {
+        "role": "docs", "home": "~/f", "org": "acme", "skills": ["learn"],
+    })  # fmt: skip
+    assert instance.load(copy).agent("fin@acme")["skills"] == ["learn"]
+
+
+def test_skill_shadowing_the_engine_needs_the_override(copy, engine_skill):
+    add_skill(copy, "demo")
+    with pytest.raises(instance.InstanceError, match="instance and engine.*skill:demo"):
         instance.load(copy)
 
 
-def test_declared_skill_shadow_takes_the_instance(copy):
-    mine = add_skill(copy, "learn")
-    set_instance_keys(copy, overrides=["skill:learn"])
+def test_declared_skill_shadow_takes_the_instance(copy, engine_skill):
+    mine = add_skill(copy, "demo")
+    set_instance_keys(copy, overrides=["skill:demo"])
     sources = instance.load(copy).skill_sources()
-    assert sources["learn"].source == "instance"
-    assert sources["learn"].folder.resolve() == mine.resolve()
+    assert sources["demo"].source == "instance"
+    assert sources["demo"].folder.resolve() == mine.resolve()
 
 
 def test_skill_roots_are_the_instance_and_the_engine(copy):

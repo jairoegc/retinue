@@ -22,12 +22,12 @@
 
 ### Requirement: Learned lines are committed to learn branches and reviewed in batches
 **Reason**: Review is automatic and creates no branches.
-**Migration**: The lines of each `LEARNED.md` are imported as confirmed notes, and open learn branches are reviewed one last time.
+**Migration**: Existing learn branches are kept. They are reviewed and merged with plain git, at the latest when their org's memory is turned on.
 
 ### Requirement: Learned lines are loaded by every session
 **Reason**: Confirmed notes are given at session start.
-**Migration**: The import line leaves each `CLAUDE.md`.
+**Migration**: Each `LEARNED.md` and its import line stay, and keep loading through the repo's `CLAUDE.md`, which needs none of the removed code. When the org's memory is turned on, the lines are imported as confirmed notes and the import line is removed.
 
 ### Requirement: Engine issues are filed only with approval
 **Reason**: Engine defects live in the tracker, not in instance files.
-**Migration**: Open drafts become tracker issues; creating one is still an external write.
+**Migration**: A draft still in an instance becomes a tracker issue; creating one is still an external write.

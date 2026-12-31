@@ -196,8 +196,9 @@ instance repo and approve the external import, and gate each agent repo
 6. **Give agents their tools and skills.** In `roster.json`, an agent can
    list `toolsets` (named bundles from `toolsets.json`: `office`,
    `mail-read`, `mail-draft`, `calendar-read`, `web-research`,
-   `docs-search`, …) instead of long tool lists, and engine `skills`
-   (folders under `skills/`). Link the skills into the agents' repos:
+   `docs-search`, …) instead of long tool lists, and `skills` (folders under
+   `skills/` in the instance or in the agent's own repo). Link the skills into
+   the agents' repos:
 
    ```bash
    python3 bin/link_skills.py
@@ -521,7 +522,7 @@ and the orchestrator's folder, are not boxed.
 | Path | Holds |
 |---|---|
 | `instance.json` | operator profile, orgs (IP class, account, knowledge roots), orchestrator, unit prefix, gate and swarm roles, instructions budget, CLIs scoped to orgs (`scoped_clis`) |
-| `roster.json` | the only list of agents (tools, toolsets, engine skills), instance toolsets, the owner of every state file, and the provider approvals (`providers`, `provider_order`) |
+| `roster.json` | the only list of agents (tools, toolsets, skills), instance toolsets, the owner of every state file, and the provider approvals (`providers`, `provider_order`) |
 | `grants.json` | write grants; changed only by `bin/grant.py` after your approval |
 | `brief.json` | the brief's calendar, sources, and which agent reads each |
 | `prompts/*.txt` | every prompt the engine sends (`$field` templates) |
@@ -576,7 +577,6 @@ never pushes.
 | `hooks/` | session hooks (persona, session context) |
 | `opencode/` | OpenCode-side tools for the engine (knowledge, mailbox, spawn, persona) |
 | `roles/` | one folder per engine role |
-| `skills/` | engine skills, linked into agent repos by `bin/link_skills.py` |
 | `toolsets.json` | named tool bundles agents can list |
 | `instance.example/` | a complete example instance to copy |
 | `docs/` | the `agent.json` manifest reference and the sandbox probe |

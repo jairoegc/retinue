@@ -49,7 +49,6 @@ STATUS_FILE = "memory/capture.json"
 REST_S = 600
 MODEL_TIMEOUT_S = 120
 NOTE_CHARS = 400
-CONTEXT_CHARS = 200
 # The spike's prompt and the strict one; a pair is joined only when both say
 # `same` (design D4 and the task 1 results).
 _PAIR = "Two notes from a project's memory; B is newer than A.\nA: {a}\nB: {b}\n"
@@ -188,30 +187,6 @@ HEADING = re.compile(r"^#+\s*(.*?)\s*:?\s*$")
 BULLET = re.compile(r"^(?:[-*]|\d+[.)])\s+(.*)")
 OBJECTIVE = re.compile(r"^## Objective\s*$", re.MULTILINE)
 SUMMARY_KINDS = {"requirements": "requirement", "decisions": "decision"}
-# A line that opens by correcting. Matched at its start, so a question or a
-# passing "never" is not one.
-CORRECTION = re.compile(
-    r"^(?:no[,.:]\s|nope\b|don'?t\b|do not\b|stop \w+ing\b|never\b|always\b|"
-    r"instead\b|not like that\b|that(?:'s| is) (?:wrong|not)\b|wrong\b|"
-    r"actually[,:]|i (?:said|told you)\b|"
-    r"nunca\b|siempre\b|deja de\b|en (?:vez|lugar) de\b|as[ií] no\b|"
-    r"est[aá] mal\b|te (?:dije|ped[ií])\b|no (?:uses|hagas|pongas|agregues|"
-    r"quiero|debes|es as[ií])\b)",
-    re.IGNORECASE,
-)
-# Said anywhere in a line. Wide on purpose: only the operator confirms a note,
-# so a wrong match costs one line in their list.
-CHANGED = re.compile(
-    r"\b(?:ya no|no longer|not anymore|mejor no|no quiero|no queremos|prefiero|"
-    r"preferimos|recuerda que|acu[eé]rdate|a partir de ahora|de ahora en adelante|"
-    r"en vez de|en lugar de|siempre|nunca|we (?:don't|do not|no longer)|"
-    r"i (?:don't want|prefer)|remember that|from now on|instead of|always|never)\b"
-    r"|^vamos,? no\b",
-    re.IGNORECASE,
-)
-QUOTED = re.compile(
-    r"```.*?(?:```|\Z)|<pasted_content.*?</pasted_content[^>]*>", re.DOTALL
-)
 
 
 def section_bullets(text: str, wanted: dict):
@@ -228,43 +203,20 @@ def section_bullets(text: str, wanted: dict):
             yield kind, item.group(1).strip()[:NOTE_CHARS]
 
 
-def corrections(text: str):
-    """The operator's correcting lines, as written."""
-    # A message opening with a tag or a bracket is the engine's or an agent's.
-    if text.lstrip().startswith(("[", "<background", "<system")):
-        return
-    for line in QUOTED.sub("", text).splitlines():
-        line = line.strip()
-        if not 12 < len(line) <= NOTE_CHARS or line.endswith("?"):
-            continue
-        if CORRECTION.match(line) or CHANGED.search(line):
-            yield line
+def extract(said: list, summaries: bool) -> list:
+    """[(kind, text, seconds)] from one session's messages.
 
-
-def last_sentence(text: str) -> str:
-    parts = [p.strip() for p in re.split(r"(?<=[.!?])\s+|\n+", text) if p.strip()]
-    return parts[-1][-CONTEXT_CHARS:] if parts else ""
-
-
-def extract(said: list, operator: bool) -> list:
-    """[(kind, text, context, seconds)] from one session's messages."""
-    notes, answered = [], ""
+    Args:
+        summaries: take the bullets of compaction summaries too.
+    """
+    notes = []
     for role, text, when in said:
         if role == "user":
-            # Nothing to correct before an agent spoke.
-            if operator and answered:
-                notes += [
-                    ("correction", line, answered, when) for line in corrections(text)
-                ]
             continue
         wanted = {"key learnings": "learning"}
-        # Without an operator the summary's bullets are the task's own
-        # instructions, not anything to remember.
-        if operator and OBJECTIVE.search(text):
+        if summaries and OBJECTIVE.search(text):
             wanted.update(SUMMARY_KINDS)
-        notes += [(k, b, "", when) for k, b in section_bullets(text, wanted)]
-        if role == "assistant":
-            answered = last_sentence(text)
+        notes += [(k, b, when) for k, b in section_bullets(text, wanted)]
     return notes
 
 
@@ -361,10 +313,12 @@ def capture(loaded, stores: dict, found: dict, now: float) -> dict:
         except sqlite3.Error as exc:
             logger.warning("%s not read: %s", sid, exc)
             continue
-        operator = not info["subagent"] and sid not in delegated
-        for kind, text, context, when in extract(said, operator):
+        # In a subagent or delegated session the summary's bullets are the
+        # task's own instructions, not anything to remember.
+        own = not info["subagent"] and sid not in delegated
+        for kind, text, when in extract(said, own):
             # Fails closed: without the guard this raises and nothing is kept.
-            if memory_save._secret_in(f"{text}\n{context}"):
+            if memory_save._secret_in(text):
                 logger.warning("a note of %s holds a secret; not stored", agent.id)
                 continue
             if agent.id not in projects:
@@ -380,7 +334,8 @@ def capture(loaded, stores: dict, found: dict, now: float) -> dict:
                 projects[agent.id],
                 kind,
                 text,
-                context,
+                # No context; the column stays because existing stores have it.
+                "",
                 date.isoformat(),
                 _root(found, sid),
             )

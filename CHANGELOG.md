@@ -20,8 +20,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 ### Added
 
 - **Automatic memory, off by default** (EST-33). For the orgs in
-  `memory.orgs`, a host timer (`bin/memory_capture.py`) takes rules, decisions,
-  corrections and key learnings from past sessions as candidates; only
+  `memory.orgs`, a host timer (`bin/memory_capture.py`) takes rules, decisions
+  and key learnings from past sessions as candidates; only
   `bin/memory_notes.py confirm` confirms one, and a session starts
   with its agent's confirmed notes. The doctor's `memory` area covers it.
 - **Pull request, Confluence and Atlassian writes raise no card** in an
@@ -83,6 +83,11 @@ versions follow [Semantic Versioning](https://semver.org/).
   and ignores it.
 - **A summon with no task or greeting is refused**: a thread needs a first
   message.
+- **`learn` is gone** (EST-33): the skill, `bin/learn.py`, its card, its gate
+  entry and the doctor's `learn` area. `LEARNED.md` files and learn branches are
+  left as they are; each file still loads through its `CLAUDE.md` import. A
+  roster that still lists the `learn` skill loads. After upgrading, run
+  `bin/link_skills.py` to remove the dangling links.
 
 To upgrade an instance that ran the server: set `front_end`, point the
 front-end's OpenCode provider at `bin/front_opencode.py`, and run

@@ -150,7 +150,7 @@ def set_status(db, note_id: int, status: str) -> None:
 
 
 def full_text(row) -> str:
-    """The note as kept: a correction carries the sentence it answered."""
+    """The note as kept, with what it answers when an older store has that."""
     if not row["context"]:
         return row["text"]
     return f'{row["text"]} (answering: "{row["context"]}")'

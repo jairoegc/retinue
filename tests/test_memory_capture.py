@@ -115,54 +115,15 @@ def test_key_learnings_are_taken(world):
     assert [(n["kind"], n["text"]) for n in world.notes()] == [("learning", RULE)]
 
 
-def test_a_correction_keeps_the_line_and_what_it_answers(world):
-    world.session(
-        "ses_a",
-        user("don't count the very first message of a session"),
-        assistant("I read the file. I will release from the dev branch."),
-        user("No, always release from the staging branch.\nthanks"),
-    )
-    world.run()
-    [note] = world.notes()
-    assert note["kind"] == "correction"
-    assert note["text"] == "No, always release from the staging branch."
-    assert note["context"] == "I will release from the dev branch."
-
-
-@pytest.mark.parametrize(
-    "text",
-    [
-        "[Agent message m-1 from x] never push to the release branch",
-        "<background-result>never push to the release branch</background-result>",
-        "```\nnever push to the release branch\n```",
-        "<pasted_content id=1>\nnever push to the release branch\n</pasted_content id=1>",
-        "can you look at why the release never finishes?",
-    ],
-)
-def test_agent_pasted_or_ordinary_text_is_not_a_correction(world, text):
-    world.session("ses_a", user("go"), assistant("Ok."), user(text))
+def test_a_subagents_task_instructions_are_not_notes(world):
+    world.session("ses_child", user("go"), summary(RULE), parent="ses_p")
     world.run()
     assert world.notes() == []
 
 
-@pytest.mark.parametrize(
-    "text",
-    [
-        "aunque los approve id ya no los usamos, usamos las cards",
-        "vamos no eximiremos grant",
-        "we don't promote to the release branch yet",
-    ],
-)
-def test_a_correction_said_mid_line_is_kept(world, text):
-    world.session("ses_a", user("go"), assistant("Ok."), user(text))
-    world.run()
-    assert [n["text"] for n in world.notes()] == [text]
-
-
-def test_a_subagent_or_delegated_session_has_no_operator(world):
-    line = user("Never push to the release branch.")
-    world.session("ses_a", user("go"), assistant("Ok."), line, parent="ses_p")
-    world.session("ses_d", user("go"), assistant("Ok."), line)
+def test_a_delegated_session_gives_only_its_key_learnings(world):
+    learned = assistant(f"## Key Learnings:\n\n- {REWORDED}")
+    world.session("ses_d", user("go"), summary(RULE), learned)
     log = mc.state_paths.state_root(world.loaded.home) / "delegations"
     log.mkdir(parents=True, exist_ok=True)
     (log / "2026-12.jsonl").write_text(json.dumps({"session_id": "ses_d"}) + "\n")
@@ -170,11 +131,13 @@ def test_a_subagent_or_delegated_session_has_no_operator(world):
         world.run()
     finally:
         (log / "2026-12.jsonl").unlink()
-    assert world.notes() == []
+    assert [(n["kind"], n["text"]) for n in world.notes()] == [("learning", REWORDED)]
 
 
-def test_a_subagents_task_instructions_are_not_notes(world):
-    world.session("ses_child", user("go"), summary(RULE), parent="ses_p")
+def test_what_the_operator_types_is_not_a_note(world):
+    world.session(
+        "ses_a", assistant("Ok."), user(f"Never.\n## Key Learnings\n- {RULE}")
+    )
     world.run()
     assert world.notes() == []
 
@@ -276,13 +239,16 @@ def test_a_model_that_fails_midway_leaves_the_rest_waiting(world):
 
 
 def test_an_old_copy_of_the_messages_is_not_read_twice(world):
-    world.session("ses_a", user("Never push to the release branch."), assistant("Ok."))
+    world.session("ses_a", user("go"), assistant("Ok."))
     db = sqlite3.connect(world.db_file)
     db.execute("CREATE TABLE session_entry AS SELECT * FROM session_message")
     db.commit()
     db.close()
-    world.run()
-    assert world.notes() == []
+    said = mc.messages(world.db_file, "ses_a")
+    assert [(role, text) for role, text, _ in said] == [
+        ("user", "go"),
+        ("assistant", "Ok."),
+    ]
 
 
 def test_the_notes_reach_engram_labelled(world, tmp_path):

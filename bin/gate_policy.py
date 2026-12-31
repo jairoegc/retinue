@@ -61,10 +61,6 @@ def __getattr__(name: str):
 # change. A subcommand not listed as free is gated: new ones start gated.
 GATED_SCRIPTS = {
     "bin/grant.py": ["list"],
-    # Everything local; `file` creates a GitHub issue and stays gated.
-    "bin/learn.py": [
-        "classify", "commit", "review", "merge", "drop", "install", "draft",
-    ],
     # Sends go only to operator-set destinations (self-notify D2, D6); the
     # script refuses any destination argument. New subcommands start gated.
     "bin/notify.py": ["send", "test", "status", "channels"],

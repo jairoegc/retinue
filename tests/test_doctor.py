@@ -1119,55 +1119,76 @@ def add_skills(world, agent_id, names):
     (world["home"] / "roster.json").write_text(json.dumps(roster))
 
 
-def test_missing_skill_link_is_amber_with_a_safe_fix(world):
+def test_missing_skill_link_is_amber_with_a_safe_fix(world, engine_skill):
     import link_skills
 
-    add_skills(world, "planner@p", ["learn"])
+    add_skills(world, "planner@p", ["demo"])
     set_instance(world)
     (result,) = doctor.check_skills(world["ctx"])
     assert result.status == doctor.AMBER
     assert result.fix_safe
     assert "link_skills.py --agent planner@p" in result.fix
     sources = world["ctx"].loaded.skill_sources()
-    link_skills.link_agent(world["agent_repo"], {"learn": sources["learn"].folder}, [])
+    link_skills.link_agent(world["agent_repo"], {"demo": sources["demo"].folder}, [])
     (result,) = doctor.check_skills(world["ctx"])
     assert result.status == doctor.GREEN
 
 
-def test_link_still_on_the_engine_copy_is_amber_with_a_safe_fix(world):
+def test_link_still_on_the_engine_copy_is_amber_with_a_safe_fix(world, engine_skill):
     import link_skills
 
-    add_skills(world, "planner@p", ["learn"])
-    mine = with_instance_source(world, skills=["learn"], overrides=["skill:learn"])
-    engine_copy = instance.ENGINE_HOME / "skills/learn"
-    link_skills.link_agent(world["agent_repo"], {"learn": engine_copy}, [])
+    add_skills(world, "planner@p", ["demo"])
+    mine = with_instance_source(world, skills=["demo"], overrides=["skill:demo"])
+    engine_copy = engine_skill / "skills/demo"
+    link_skills.link_agent(world["agent_repo"], {"demo": engine_copy}, [])
     (result,) = doctor.check_skills(world["ctx"])
     assert result.status == doctor.AMBER
-    assert "learn: points elsewhere" in result.evidence
+    assert "demo: points elsewhere" in result.evidence
     assert result.fix_safe
     assert result.fix == "python3 bin/link_skills.py --agent planner@p"
     roots = world["ctx"].loaded.skill_roots()
-    link_skills.link_agent(world["agent_repo"], {"learn": mine / "skills/learn"}, roots)
+    link_skills.link_agent(world["agent_repo"], {"demo": mine / "skills/demo"}, roots)
     (result,) = doctor.check_skills(world["ctx"])
     assert result.status == doctor.GREEN
 
 
-def test_link_no_listed_skill_wants_is_amber_and_not_safe(world, tmp_path):
+def test_link_no_listed_skill_wants_is_amber_and_not_safe(
+    world, tmp_path, engine_skill
+):
     # A dropped skill still linked from a known source, and a broken link.
-    engine_copy = instance.ENGINE_HOME / "skills/learn"
+    engine_copy = engine_skill / "skills/demo"
     gone = tmp_path / "gone/skills/expenses"
     skills = world["agent_repo"] / ".claude/skills"
     skills.mkdir(parents=True)
-    (skills / "learn").symlink_to(engine_copy)
+    (skills / "demo").symlink_to(engine_copy)
     (skills / "expenses").symlink_to(gone)
     (skills / "own").mkdir()  # a real folder is the agent's own: not reported
     set_instance(world)
     results = doctor.check_skills(world["ctx"])
     stale = [r for r in results if r.status == doctor.AMBER]
     assert [r.agent for r in stale] == ["planner@p", "planner@p"]
-    assert "expenses" in stale[0].evidence and str(gone) in stale[0].evidence
-    assert "learn" in stale[1].evidence
+    assert "expenses" in stale[1].evidence and str(gone) in stale[1].evidence
+    assert "demo" in stale[0].evidence
     assert not any(r.fix_safe for r in stale)
+
+
+def test_a_retired_skills_link_is_reported_and_linking_removes_it(world):
+    import link_skills
+
+    repo = world["agent_repo"]
+    (repo / "LEARNED.md").write_text("# Learned\n- x\n")
+    (repo / "CLAUDE.md").write_text("# rules\n\n@LEARNED.md\n")
+    link = repo / ".claude/skills/learn"
+    link.parent.mkdir(parents=True)
+    link.symlink_to(instance.ENGINE_HOME / "skills/learn")
+    add_skills(world, "planner@p", ["learn"])
+    set_instance(world)
+    (result,) = [r for r in doctor.check_skills(world["ctx"]) if r.agent]
+    assert result.status == doctor.AMBER and "learn" in result.evidence
+    link_skills.link_agent(repo, {}, world["ctx"].loaded.skill_roots())
+    assert not link.is_symlink()
+    assert (repo / "LEARNED.md").read_text() == "# Learned\n- x\n"
+    assert "@LEARNED.md" in (repo / "CLAUDE.md").read_text()
 
 
 def test_link_into_another_repos_skills_is_not_reported(world, tmp_path):
@@ -1203,7 +1224,7 @@ def test_stale_override_is_amber_and_not_safe(world):
 
 
 def test_live_override_is_green(world):
-    with_instance_source(world, skills=["learn"], overrides=["skill:learn"])
+    with_instance_source(world, roles=["planner"], overrides=["role:planner"])
     (result,) = overrides_results(world)
     assert result.status == doctor.GREEN
 
@@ -1218,80 +1239,6 @@ def test_a_packs_key_is_red_in_the_instance_area_naming_the_change(world):
     assert [r.area for r in red] == ["instance"]
     assert "dissolve-packs" in red[0].evidence
     assert "packs" not in doctor.CHECKS
-
-
-# --[ learn ]-------------------------------------------------------------------
-
-
-def learn_results(world) -> list:
-    return [r for r in by_area(doctor.run_checks(world["ctx"]), "learn")
-            if r.agent == "planner@p"]  # fmt: skip
-
-
-def install_learned(world, lines: int = 3, imported: bool = True) -> Path:
-    repo = world["agent_repo"]
-    (repo / "LEARNED.md").write_text("# Learned\n" + "- x\n" * lines)
-    (repo / "CLAUDE.md").write_text(
-        "# rules\n" + ("\n@LEARNED.md\n" if imported else "")
-    )
-    link = repo / ".claude/skills/learn"
-    link.parent.mkdir(parents=True, exist_ok=True)
-    link.symlink_to(doctor.instance.ENGINE_HOME / "skills/learn")
-    return repo
-
-
-def test_repo_without_learned_lines_is_not_part_of_learn(world):
-    assert learn_results(world) == []
-
-
-def test_healthy_learn_repo_is_green(world):
-    install_learned(world)
-    [result] = learn_results(world)
-    assert result.status == "green"
-
-
-def test_learned_file_nobody_loads_is_amber_with_the_install_fix(world):
-    repo = install_learned(world, imported=False)
-    [result] = learn_results(world)
-    assert result.status == "amber"
-    assert result.fix == f"python3 bin/learn.py install {repo}"
-
-
-def test_broken_skill_link_is_red(world):
-    repo = install_learned(world)
-    link = repo / ".claude/skills/learn"
-    link.unlink()
-    link.symlink_to(world["tmp"] / "gone")
-    [result] = learn_results(world)
-    assert result.status == "red" and "learn" in result.evidence
-
-
-def test_learned_file_over_forty_lines_is_amber_with_the_review_fix(world):
-    install_learned(world, lines=41)
-    [result] = learn_results(world)
-    assert result.status == "amber" and result.fix == "review learnings"
-
-
-def test_learn_branch_unreviewed_for_two_weeks_is_amber(world):
-    repo = install_learned(world)
-    old = int(time.time()) - 20 * 86400
-    world["fake"].answers[(
-        "git", "-C", str(repo), "branch", "--list", "learn-*",
-        "--format=%(refname:short) %(committerdate:unix)",
-    )] = (0, f"learn-20261001 {old}")  # fmt: skip
-    [result] = learn_results(world)
-    assert result.status == "amber" and "learn-20261001" in result.evidence
-    assert result.fix == "review learnings"
-
-
-def test_fresh_learn_branch_is_still_green(world):
-    repo = install_learned(world)
-    world["fake"].answers[(
-        "git", "-C", str(repo), "branch", "--list", "learn-*",
-        "--format=%(refname:short) %(committerdate:unix)",
-    )] = (0, f"learn-20261022 {int(time.time()) - 86400}")  # fmt: skip
-    [result] = learn_results(world)
-    assert result.status == "green"
 
 
 # --[ role text imports ]-----------------------------------------------------
@@ -2499,7 +2446,7 @@ def test_an_adopted_product_named_by_nothing_is_quiet(world):
 def test_paths_into_an_adopted_checkout_are_red(world):
     # engine-release-install 5.1: units, skill links and @ imports.
     source = adopt_from(world, "engine")
-    (source / "skills/learn").mkdir(parents=True)
+    (source / "skills/demo").mkdir(parents=True)
     units = world["ctx"].unit_dir
     units.mkdir(exist_ok=True)
     (units / "retinue-spend.service").write_text(
@@ -2508,7 +2455,7 @@ def test_paths_into_an_adopted_checkout_are_red(world):
     (units / "other.service").write_text(f"ExecStart=python3 {source}/bin/x.py\n")
     skills = world["agent_repo"] / ".claude/skills"
     skills.mkdir(parents=True)
-    (skills / "learn").symlink_to(source / "skills/learn")
+    (skills / "demo").symlink_to(source / "skills/demo")
     (world["agent_repo"] / "CLAUDE.md").write_text(f"# x\n@{source}/roles/planner.md\n")
     (row,) = checkout_rows(world)
     assert row.status == "red"

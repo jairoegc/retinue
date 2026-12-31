@@ -24,8 +24,8 @@ sessions, and to spend no plan tokens.
 
 ## What Changes
 
-- **Capture, in code:** those bullets, the operator's corrections and `Key
-  Learnings` sections, from every session of a roster agent.
+- **Capture, in code:** those bullets and `Key Learnings` sections, from every
+  session of a roster agent.
 - **Review, in the background:** each new note is compared with the similar
   ones already stored.
   - Same: one more session supports it.
@@ -36,8 +36,9 @@ sessions, and to spend no plan tokens.
 - **Recall:** confirmed notes of that agent, up to 4 KiB, at session start;
   everything else by search.
 - **Past sessions** go through the same path once.
-- **`learn`, `LEARNED.md` and its branches are removed** once this covers what
-  they did. Rules and skills still change only by a reviewed edit.
+- **`learn` is removed.** Existing `LEARNED.md` files and learn branches stay
+  until their org's memory is turned on, when the lines are imported. Rules and
+  skills still change only by a reviewed edit.
 
 ## Capabilities
 
@@ -47,12 +48,14 @@ sessions, and to spend no plan tokens.
 ### Modified Capabilities
 - `retinue-learn`: removed.
 - `doctor`: the learning check becomes a memory check.
+- `engine-instance`: the gated-script example no longer names `learn.py`.
+- `engine-skills`: a roster that still lists a retired skill loads.
 
 ## Impact
 
 - A host timer that reads sessions, the plugin (session start), `learn.py`,
   the `learn` skill, the doctor.
-- Sessions that never compact give only corrections and `Key Learnings`.
+- Sessions that never compact give only `Key Learnings`.
 
 ## Scope
 

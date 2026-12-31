@@ -11,8 +11,8 @@ SHALL be off.
 
 ### Requirement: Notes are captured without the agent and without plan tokens
 After a session rests, code SHALL take the rules and decisions from its
-compaction summaries, the operator's corrections and its key learnings, and
-store them as candidates with agent, session and date. A subagent or
+compaction summaries and its key learnings, and store them as candidates with
+agent, session and date. A subagent or
 delegated session SHALL give only its key learnings: its rules and decisions
 are its task's. No provider that spends
 plan tokens SHALL be called. Text the secrets guard refuses SHALL NOT be

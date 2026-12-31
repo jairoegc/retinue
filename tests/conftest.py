@@ -184,3 +184,15 @@ def _notify_secrets_in_tmp(tmp_path, monkeypatch):
     monkeypatch.setenv(
         "RETINUE_NOTIFY_SECRETS", str(tmp_path / "notify-secrets" / "notify.conf")
     )
+
+
+@pytest.fixture
+def engine_skill(tmp_path_factory, monkeypatch):
+    """An engine with one skill, `demo`: the real engine ships none."""
+    import instance
+
+    engine = tmp_path_factory.mktemp("engine")
+    (engine / "skills/demo").mkdir(parents=True)
+    (engine / "skills/demo/SKILL.md").write_text("x\n")
+    monkeypatch.setattr(instance, "engine_dir", lambda home=None: engine)
+    return engine

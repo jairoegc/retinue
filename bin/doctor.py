@@ -68,7 +68,6 @@ from doctor_checks.instance import (
     check_roster_table,
 )
 from doctor_checks.knowledge import check_knowledge
-from doctor_checks.learn import check_learn, retinue_homes, stale_learn_branches
 from doctor_checks.logs import check_logs
 from doctor_checks.mailbox import check_mailbox
 from doctor_checks.manifests import check_manifests
@@ -182,7 +181,6 @@ CHECKS = {
     "logs": check_logs,
     "grants": check_grants,
     "skills": check_skills,
-    "learn": check_learn,
     "env": check_env,
     "accounts": check_accounts,
     "providers": check_providers,

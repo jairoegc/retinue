@@ -133,25 +133,6 @@ def test_delegated_run_cannot_change_grants(run_hook):
     assert "never write externally" in reason(result)
 
 
-def test_filing_an_engine_issue_needs_the_operators_approval(run_hook):
-    event = grant_call("python3 bin/learn.py file engine-issues/2026-10-23-x.md")
-    approval_id = blocked_id(run_hook, event)
-    run_hook(APPROVE, {"prompt": f"approve {approval_id}"})
-    assert decision(run_hook(HOOK, event)) == "allow"
-    assert decision(run_hook(HOOK, event)) == "deny"
-
-
-def test_the_other_learn_subcommands_are_free(run_hook):
-    for sub in ("classify 'a lesson'", "commit /r 'a line'", "review", "draft t b"):
-        event = grant_call(f"python3 ~/repo/agents/retinue/bin/learn.py {sub}")
-        assert decision(run_hook(HOOK, event)) == "allow"
-
-
-def test_a_new_learn_subcommand_starts_gated(run_hook):
-    event = grant_call("python3 bin/learn.py publish")
-    assert decision(run_hook(HOOK, event)) == "deny"
-
-
 def test_the_notifier_subcommands_are_free(run_hook):
     for sub in ("send --level info --kind check", "test ntfy", "status", "channels"):
         event = grant_call(f"python3 ~/repo/agents/retinue/bin/notify.py {sub}")

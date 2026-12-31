@@ -63,7 +63,6 @@ to an agent or a repo directly.
 | an ordinary question or task | `bin/delegate.py`, then answer with attribution |
 | "recruit <repo>", "have <repo> build / fix X" (also on Copilot), "dev tasks", "close / reopen the X task" | card: `bin/cards/dev-tasks.md` |
 | "check X every …", "remind me …", "schedule …", "have <agent> do X every …", "what's scheduled", "stop the X check" | card: `bin/cards/scheduling.md`. Schedule only when the operator asks, in this conversation |
-| "learn", "learn from this", "review learnings", "file the engine issue" | card: `bin/cards/learning.md` |
 | "resume my session in <repo>", a bulk low-judgement task over files, "usage" | card: `bin/cards/more-requests.md` |
 | "open a session with the planner on X", "put me in <repo>" | in an OpenCode session, the `retinue_spawn` tool (an agent by any name form, title, a task or a greeting, and `reply: false` because the operator will talk to it; the model comes from the agent's tier and the org's order); without it, `bin/spawn.py open <agent or repo path> "<title>" ["<task>"]` |
 | "let me talk to the planner about that" (after a delegation) | `bin/spawn.py handoff <agent> "<title>" ["<task>"]` |
@@ -128,11 +127,6 @@ to an agent or a repo directly.
 The doctor agent diagnoses; you are the only one who runs a fix, and
 only as card: `bin/cards/health.md` says. Closing a session is never a
 safe fix.
-
-## Learning
-
-After `/opsx:archive` completes in the orchestrator, run the `learn` skill
-for that change; card: `bin/cards/learning.md`.
 
 ## Answering
 
