@@ -41,9 +41,14 @@ candidate.
 - **WHEN** the local model is not reachable
 - **THEN** candidates are stored and compared at a later run
 
-### Requirement: A note is confirmed by a second session or by the operator
-A candidate SHALL become memory only when a different session supports it or
-the operator confirms it. Repeats inside one session SHALL count once.
+### Requirement: Only the operator confirms a note
+A candidate SHALL become memory only when the operator confirms it. The
+sessions that support it SHALL be counted, repeats inside one session once,
+and the list SHALL show the most supported first.
+
+#### Scenario: An old rule said again
+- **WHEN** two sessions state the same note
+- **THEN** it is still a candidate, with two supporting sessions
 
 #### Scenario: Repeated in seven summaries of one session
 - **WHEN** a bullet appears in every summary of one long session

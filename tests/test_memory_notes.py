@@ -43,11 +43,17 @@ def test_repeats_inside_one_session_count_once(tmp_path):
     assert status(db, first) == "candidate"
 
 
-def test_a_second_session_confirms(tmp_path):
+def supporting(db, note_id):
+    return db.execute(
+        "SELECT count(*) FROM support WHERE note=?", (note_id,)
+    ).fetchone()[0]
+
+
+def test_a_second_session_counts_but_never_confirms(tmp_path):
     db = mn.open_db(tmp_path)
     first = add(db, "Use the staging branch for releases.")
     add(db, "Use the staging branch for releases.", session="ses_2")
-    assert status(db, first) == "confirmed"
+    assert (status(db, first), supporting(db, first)) == ("candidate", 2)
 
 
 def test_the_same_text_of_another_agent_is_another_note(tmp_path):
@@ -63,7 +69,7 @@ def test_joining_keeps_the_row_and_moves_its_sessions(tmp_path):
     new = add(db, "Every release passes staging.", session="ses_2")
     mn.join(db, new, old)
     assert status(db, new) == "joined"
-    assert status(db, old) == "confirmed"
+    assert (status(db, old), supporting(db, old)) == ("candidate", 2)
     # The joined wording met again supports the note it was joined into.
     assert add(db, "Every release passes staging.", session="ses_3") == old
 

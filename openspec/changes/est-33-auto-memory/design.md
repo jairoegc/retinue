@@ -14,7 +14,9 @@ no agent needs access to another session. It runs when the machine is idle.
 
 ### D3. Count sessions, not summaries
 Repeats inside one session are carried-over text. A note keeps the ids of the
-sessions that support it, and a second id confirms it.
+sessions that support it, to order the operator's list. Nothing confirms by
+repetition: a rule no longer true was confirmed that way on the first real run
+(operator, 2026-12-31).
 
 ### D4. The model only joins repeats
 For each new note, Engram's text search returns the closest few. The local

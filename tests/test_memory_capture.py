@@ -181,11 +181,11 @@ def test_seven_summaries_of_one_session_stay_one_candidate(world):
     assert note["status"] == "candidate"
 
 
-def test_a_second_session_confirms_without_the_model(world):
+def test_a_second_session_repeats_without_the_model(world):
     world.session("ses_a", user("go"), summary(RULE))
     world.session("ses_b", user("go"), summary(RULE), day=1)
     world.run()
-    assert [n["status"] for n in world.notes()] == ["confirmed"]
+    assert [n["status"] for n in world.notes()] == ["candidate"]
     assert world.asked == []
 
 
@@ -211,13 +211,13 @@ def test_a_session_still_in_use_waits(world):
     assert world.run(now=FIRST_MS / 1000 + 5)["sessions"] == 0
 
 
-def test_same_under_both_prompts_joins_and_confirms(world):
+def test_same_under_both_prompts_joins(world):
     world.session("ses_a", user("go"), summary(RULE))
     world.session("ses_b", user("go"), summary(REWORDED), day=1)
     world.answer = lambda a, b: "same"
     world.run()
     first, second = world.notes()
-    assert first["status"] == "confirmed"
+    assert first["status"] == "candidate"
     assert (second["status"], second["merged_into"]) == ("joined", first["id"])
     assert len(world.asked) == 2 and world.asked[0] != world.asked[1]
     # B is the newer note.
@@ -246,7 +246,7 @@ def test_without_the_model_a_note_waits_and_is_compared_later(world):
     world.up = True
     world.answer = lambda a, b: "same"
     world.run()
-    assert [n["status"] for n in world.notes()] == ["confirmed", "joined"]
+    assert [n["status"] for n in world.notes()] == ["candidate", "joined"]
 
 
 def test_a_model_that_fails_midway_leaves_the_rest_waiting(world):

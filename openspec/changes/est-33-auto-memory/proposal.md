@@ -31,8 +31,8 @@ sessions, and to spend no plan tokens.
   - Same: one more session supports it.
   - Contradicting notes both stay, dated; the operator archives the stale one.
   - Different: it is a new candidate.
-- **Confirmation:** a candidate becomes memory when a second session repeats
-  it, or when the operator confirms it.
+- **Confirmation:** a candidate becomes memory only when the operator confirms
+  it. Repeats move it up the list.
 - **Recall:** confirmed notes of that agent, up to 4 KiB, at session start;
   everything else by search.
 - **Past sessions** go through the same path once.

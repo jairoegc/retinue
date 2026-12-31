@@ -100,16 +100,9 @@ def note(db, note_id: int) -> sqlite3.Row | None:
 
 
 def support(db, note_id: int, session: str) -> None:
-    """Count one session for a note; the second distinct one confirms it."""
+    """Count one session for a note. Repeating never confirms it: an old rule
+    said twice is still old (operator, 2026-12-31)."""
     db.execute("INSERT OR IGNORE INTO support VALUES (?,?)", (note_id, session))
-    count = db.execute(
-        "SELECT count(*) FROM support WHERE note=?", (note_id,)
-    ).fetchone()[0]
-    if count >= 2:
-        db.execute(
-            "UPDATE notes SET status='confirmed' WHERE id=? AND status='candidate'",
-            (note_id,),
-        )
 
 
 def add(db, agent, project, kind, text, context, date, session) -> int:
@@ -323,13 +316,15 @@ def _list(loaded, args) -> int:
             continue
         db = open_db(store_dir(loaded, org))
         for row in db.execute(
-            "SELECT * FROM notes WHERE status=? ORDER BY agent, date, id",
+            "SELECT n.*, count(s.session) AS sessions FROM notes n"
+            " LEFT JOIN support s ON s.note=n.id WHERE n.status=?"
+            " GROUP BY n.id ORDER BY n.agent, sessions DESC, n.date, n.id",
             (args.status,),
         ):
             if args.agent in (None, row["agent"]):
                 print(
                     f"{org}:{row['id']}  {row['date']}  {row['agent']}  "
-                    f"[{row['kind']}] {full_text(row)}"
+                    f"x{row['sessions']}  [{row['kind']}] {full_text(row)}"
                 )
         db.close()
     return 0
