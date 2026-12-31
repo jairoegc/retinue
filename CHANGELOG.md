@@ -43,6 +43,9 @@ versions follow [Semantic Versioning](https://semver.org/).
   other provider would fix now carries the provider's own error.
 - **The thread list shows tasks**: each thread names its `task-N`, state and
   owner.
+- **A T3 thread opens in the agent's own folder**: the folder is added as a
+  project first, so a repo inside another project no longer runs there with
+  no mailbox (found at the switch, EST-6 4.2).
 - **A boxed org reads GitHub with its own read-only token** (`bin/box_token.py
   set|check <org>`), and the doctor area `session-box` checks that the box
   holds.

@@ -17,9 +17,9 @@
 #           policy-checked (plan, roster, budget); no model chooses them.
 #  GOTCHA   Probed on 0.1.13 (tasks 1.3, 1.5): `thread start --json` names
 #           the thread only, so the session is found on the server by title
-#           and folder; a folder outside every T3 Code project is added as
-#           one first, and so is a linked git worktree (else the thread runs
-#           in the main checkout); the CLI has no verb to stop or delete a thread, so
+#           and folder; T3 Code runs a thread at the root of the project
+#           that holds the path, so the folder is added as its own project
+#           first (else a repo or worktree runs in its parent); the CLI has no verb to stop or delete a thread, so
 #           close removes the session and the thread stays in T3 Code.
 # ----------------------------------------------------------------------------
 
@@ -49,8 +49,6 @@ COOLDOWN_SECONDS = 60
 START_TIMEOUT_SECONDS = 30
 LOOKUP_WINDOW_SECONDS = 30
 RULES_HEADING = "## Folder rules (this folder has no AGENTS.md)"
-# What `thread start` says when no project holds the folder (0.1.13).
-NO_PROJECT = "No T3 Code project matches"
 
 Run = Callable[..., subprocess.CompletedProcess]
 
@@ -91,19 +89,6 @@ def managed(data: dict | None) -> bool:
 
 
 # --[ 2. the T3 Code client ]--------------------------------------------------
-
-
-def linked_worktree(cwd: Path) -> bool:
-    """True when `cwd` is the root of a linked git worktree.
-
-    Its `.git` is a file pointing into the main repository's
-    `.git/worktrees/`; a submodule's points into `.git/modules/` instead.
-    """
-    try:
-        head = (Path(cwd) / ".git").read_text(errors="replace")
-    except OSError:  # no .git, or a directory: a main checkout
-        return False
-    return head.startswith("gitdir:") and "/worktrees/" in head.replace("\\", "/")
 
 
 def find_session_id(value) -> str | None:
@@ -173,27 +158,18 @@ class T3Code:
     def start(self, cwd: Path, name: str, model: str, text: str) -> tuple:
         """Start a thread; return (thread id, session id or None).
 
-        A folder in no T3 Code project is added as one, then started once
-        more; nothing was created by the refused start. A linked git
-        worktree is added as its own project first: 0.1.13 maps a worktree
-        path to its main checkout's project (upstream PR 30802) and would
-        run the thread there, outside the task's worktree.
+        The folder is added as its own project first: T3 Code runs a thread
+        at the root of the project that holds the path, so a repo inside a
+        project's folder would run there, with no agent and no mailbox.
         """
         args = ["thread", "start", str(cwd), "-", "--title", name,
                 "--provider", "opencode", "--model", model, "--json"]  # fmt: skip
-        if linked_worktree(cwd):
-            try:
-                self._call(["project", "add", str(cwd), "--title", Path(cwd).name])
-            except RuntimeError as exc:
-                # Most likely already a project; the start below still checks.
-                logger.info("project add for worktree %s: %s", cwd, exc)
         try:
-            out = self._call(args, stdin=text, timeout=START_TIMEOUT_SECONDS)
-        except RuntimeError as exc:
-            if NO_PROJECT not in str(exc):
-                raise
             self._call(["project", "add", str(cwd), "--title", Path(cwd).name])
-            out = self._call(args, stdin=text, timeout=START_TIMEOUT_SECONDS)
+        except RuntimeError as exc:
+            # Most likely already a project; the start below still checks.
+            logger.info("project add for %s: %s", cwd, exc)
+        out = self._call(args, stdin=text, timeout=START_TIMEOUT_SECONDS)
         payload = json.loads(out or "{}")
         if not isinstance(payload, dict):
             raise RuntimeError(  # noqa: TRY004, the caller falls back on RuntimeError

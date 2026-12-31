@@ -18,7 +18,7 @@ SESSION = "ses_abc123"
 class FakeCLI:
     """Scripted answers per subcommand; records every argv and stdin."""
 
-    def __init__(self, version=PIN, start=None, fail=(), no_project=0):
+    def __init__(self, version=PIN, start=None, fail=(), no_project=False):
         self.calls = []
         self.no_project = no_project
         self.version = version
@@ -38,7 +38,6 @@ class FakeCLI:
             return subprocess.CompletedProcess(argv, 0, f"t3 {self.version}\n", "")
         if verb == "thread start":
             if self.no_project:
-                self.no_project -= 1
                 return subprocess.CompletedProcess(
                     argv, 1, "", "No T3 Code project matches '/r'. Pass a project id."
                 )
@@ -174,11 +173,12 @@ def test_no_session_found_raises_and_never_runs_the_task_twice():
     assert "could not be found" in entry["reason"]
 
 
-def test_a_folder_in_no_project_is_added_then_started_once_more():
-    cli = FakeCLI(no_project=1)
+def test_the_folder_is_added_as_its_own_project_before_the_start():
+    # Else a repo inside another project's folder runs in that project's root.
+    cli = FakeCLI()
     opened = open_with("t3code", FakeClient(), t3(cli))
     assert opened.via == "t3code"
-    assert cli.verbs()[-3:] == ["thread start", "project add", "thread start"]
+    assert cli.verbs()[-2:] == ["project add", "thread start"]
     (add,) = [a for a, _ in cli.calls if a[:2] == ["project", "add"]]
     assert add == ["project", "add", "/r/acme/planner", "--title", "planner"]
 
@@ -197,43 +197,15 @@ def start_in(cwd, cli):
     )  # fmt: skip
 
 
-def test_a_linked_worktree_is_added_as_its_own_project_before_the_start(tmp_path):
-    # 0.1.13 maps a worktree path to its main checkout's project, so the
-    # thread would run outside the dev task's worktree (found live).
-    wt = worktree(tmp_path)
-    cli = FakeCLI()
-    opened = start_in(wt, cli)
-    assert opened.via == "t3code"
-    assert cli.verbs() == ["--version", "project add", "thread start"]
-    (add,) = [a for a, _ in cli.calls if a[:2] == ["project", "add"]]
-    assert add == ["project", "add", str(wt), "--title", wt.name]
-
-
-def test_a_worktree_already_a_project_still_starts(tmp_path):
+def test_a_folder_already_a_project_still_starts(tmp_path):
     cli = FakeCLI(fail={"project add"})
     opened = start_in(worktree(tmp_path), cli)
     assert opened.via == "t3code"
     assert cli.verbs()[-1] == "thread start"
 
 
-@pytest.mark.parametrize(
-    "gitfile",
-    [None, "gitdir: /r/repo/.git/modules/sub\n"],
-    ids=["main checkout", "submodule"],
-)
-def test_a_main_checkout_or_submodule_is_not_added(tmp_path, gitfile):
-    if gitfile is None:
-        cwd = tmp_path / "repo"
-        (cwd / ".git").mkdir(parents=True)
-    else:
-        cwd = worktree(tmp_path, gitfile)
-    cli = FakeCLI()
-    start_in(cwd, cli)
-    assert "project add" not in cli.verbs()
-
-
 def test_a_folder_that_stays_outside_every_project_falls_back():
-    cli = FakeCLI(no_project=2)
+    cli = FakeCLI(no_project=True)
     opened = open_with("t3code", FakeClient(), t3(cli))
     assert opened.via == "server" and "No T3 Code project" in opened.reason
 
