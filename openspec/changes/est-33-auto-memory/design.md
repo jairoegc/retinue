@@ -30,6 +30,20 @@ memory spike turned "do 1" into a standing preference.
 Every note passes the secrets guard before it is stored, and keeps its agent,
 session and date. A note is never an approval or a rule.
 
+## Task 1 results (2026-12-31): the comparison is not good enough as designed
+
+50 real pairs labelled by the operator: 43 different, 6 same, 1 contradiction.
+
+| Prompt | Agreement | `same` right / said | `contradicts` right / said |
+|---|---|---|---|
+| as in the spike | 41/50 | 4/8 | 1/6 |
+| strict | 40/50 | 2/2 | 1/8 |
+| strict, both orders agree | 41/50 | 1/1 | 0/4 |
+| both prompts agree | 44/50 | 2/2 | 1/4 |
+
+Always answering `different` would score 43/50. D4 cannot archive on the
+model's word. The last row was found on the same pairs it is scored on.
+
 ## Rejected
 
 - Free extraction by the local model: see the spikes in the proposal.
