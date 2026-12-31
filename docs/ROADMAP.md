@@ -48,6 +48,10 @@ prompt tools; EST-31 gets per-call ids in Code Mode.
 
 ## Found, not filed
 
+- A boxed session cannot read the files the operator attaches in the
+  front-end: the box hides that folder, which holds every org's attachments.
+  A false refusal (EST-11).
+
 - `learn.py commit` only appends to `LEARNED.md`; it needs a card target and a
   size budget check.
 - The state-owner guard asks to "declare an owner" for engine files; it should
