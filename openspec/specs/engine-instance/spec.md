@@ -135,27 +135,6 @@ set, else the first `opencode` on PATH.
 - **THEN** the entry point refuses naming that path, and does not fall back
   to PATH silently
 
-### Requirement: Every OpenCode entry point uses the one resolution
-Delegation, opening a session, the server, the account wrapper and the unit
-installer SHALL all use the engine's single resolution of the OpenCode
-binary. An explicit `--opencode-bin` argument, where an entry point has one,
-SHALL take precedence. When nothing resolves, the entry point SHALL refuse
-naming both `opencode.bin` in `instance.json` and PATH. The unit installer
-SHALL write an absolute path into the unit, never a bare command name.
-
-#### Scenario: Nothing resolves
-- **WHEN** `opencode.bin` is unset and `opencode` is not on PATH
-- **THEN** the entry point exits non-zero naming `opencode.bin` in
-  `instance.json` and PATH as the two ways to fix it
-
-#### Scenario: Explicit flag
-- **WHEN** the server is started with `--opencode-bin <path>`
-- **THEN** it runs that path, whatever the instance names
-
-#### Scenario: Installing the unit
-- **WHEN** the unit is installed without `--opencode-bin`
-- **THEN** its command line carries the resolved absolute path
-
 ### Requirement: Every engine script reads the roster through the instance loader
 An engine script that reads the roster SHALL read it through the instance
 loader, so it sees each agent with its toolsets expanded and its role
@@ -366,15 +345,6 @@ included. `--dev <dir>` and `--no-dev` SHALL set and clear a product's
 - **THEN** the previous gate's canary runs, `current` flips back, and the
   version rolled back from goes into `history`
 
-### Requirement: Adopt restarts only on request
-Adopt SHALL restart units only with `--restart`, and the OpenCode server
-only with `--restart-server` as well, because that ends live sessions.
-
-#### Scenario: The server is not restarted unasked
-- **WHEN** an engine is adopted without `--restart-server`
-- **THEN** adopt prints the restart to run and restarts nothing that would
-  end live sessions
-
 ### Requirement: Each product has its canary
 Before a flip, adopt SHALL run the product's canary: for the gate, the
 OpenCode gate canary on the new install; for the cast, every card parses;
@@ -445,3 +415,23 @@ is missing, generated paths SHALL name the running engine.
 #### Scenario: Broken current
 - **WHEN** `release.json` adopts an engine but `current` points at nothing
 - **THEN** units and the policy name the running engine's folder
+
+### Requirement: Adopt restarts a unit only on request
+Adopt SHALL restart units only with `--restart`. Without it, adopt SHALL print
+which units to restart.
+
+#### Scenario: Nothing restarts unasked
+- **WHEN** a product with a long-running unit is adopted without `--restart`
+- **THEN** adopt names the unit and restarts nothing
+
+### Requirement: Every entry point resolves OpenCode the same way
+Delegation, opening a session and the front-end's wrapper SHALL all use the
+engine's single resolution of the OpenCode binary. An explicit `--opencode-bin`
+argument, where an entry point has one, SHALL take precedence. When nothing
+resolves, the entry point SHALL refuse naming both `opencode.bin` in
+`instance.json` and PATH.
+
+#### Scenario: Nothing resolves
+- **WHEN** `opencode.bin` is unset and `opencode` is not on PATH
+- **THEN** the entry point exits non-zero naming `opencode.bin` in
+  `instance.json` and PATH as the two ways to fix it

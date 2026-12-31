@@ -16,7 +16,7 @@ nothing runs on a timer outside the gate's tool hooks.
 
 ### Requirement: A version is pinned only after its canaries pass
 A new OpenCode version SHALL be installed beside the pinned one and pinned
-only after the gate, queue, delegation and server API canaries pass on it.
+only after the gate, queue and delegation canaries pass on it.
 
 #### Scenario: A canary fails
 - **WHEN** any of those canaries fails on the new version

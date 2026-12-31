@@ -25,7 +25,7 @@ worktree that already exists SHALL be refused, never reused silently.
 - **THEN** the start is refused, naming the branch and its worktree
 
 ### Requirement: A dev task is a background session the operator can follow
-Each dev task SHALL run as a session on the OpenCode server in its
+Each dev task SHALL run as a front-end thread in its
 worktree, named `<agent>: <title>`, so it is visible and answerable from
 the phone. It SHALL start from the instance's dev-task prompt: the repo's
 senior developer and owner, following its company's context and
@@ -50,8 +50,8 @@ line.
 
 #### Scenario: Reopen
 - **WHEN** the operator reopens a dev task
-- **THEN** the task's server session is continued if the server still holds it,
-  and otherwise a new server session opens in the same worktree
+- **THEN** the task's session is continued if the engine still has its record,
+  and otherwise a new session opens in the same worktree
 
 ### Requirement: Local work is free, leaving the machine is not
 A dev task SHALL be free to edit, test and commit on its own branch

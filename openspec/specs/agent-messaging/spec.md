@@ -303,11 +303,11 @@ from the command line, without starting a model.
 
 ### Requirement: A recipient with no live session gets one
 When a message's recipient has no live session, the engine SHALL open a
-session for it on the server: in the recipient's folder, with its own rules,
-login and model, gated as any session. The title SHALL be `<agent>: mail
-t-<thread>`, or `from <sender>: mail t-<thread>` for the orchestrator. Its first
-turn SHALL be the message, labelled as for a wake. The engine SHALL record it
-as an opened session.
+front-end thread for it: in the recipient's folder, with its own rules, login
+and model, gated as any session. The title SHALL be `<agent>: mail t-<thread>`,
+or `from <sender>: mail t-<thread>` for the orchestrator. Its first turn SHALL
+be the message, labelled as for a wake. The engine SHALL record it as an opened
+session.
 
 #### Scenario: Question to an agent with no session
 - **WHEN** planner@acme asks bridge-service@acme a question
@@ -412,3 +412,18 @@ session. It SHALL NOT start a turn in any other session of that agent.
 - **WHEN** five messages in five threads arrive for an agent with no mail
   session
 - **THEN** one mail session opens and receives all five
+
+### Requirement: Mail is delivered while OpenCode is off
+Delivery SHALL run outside the OpenCode process. A message stored while the
+recipient's OpenCode is stopped SHALL wake it through its thread, under the
+same modes and budgets as any other message.
+
+#### Scenario: A routine posts at night
+- **WHEN** a headless routine posts an answer while no OpenCode is running,
+  and the asker's session is in `accept`
+- **THEN** OpenCode starts, the asker's thread gets the turn, and the agent
+  still has the earlier conversation
+
+#### Scenario: Recipient on hold
+- **WHEN** the same answer arrives for a session in `hold`
+- **THEN** OpenCode is not started

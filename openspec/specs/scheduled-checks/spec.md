@@ -23,7 +23,7 @@ worked out in the instance's timezone.
 - **THEN** the brief for that day runs once, after boot
 
 ### Requirement: The brief reaches the phone as a session the operator can answer
-The brief SHALL be delivered as a session on the OpenCode server named
+The brief SHALL be delivered as a front-end thread named
 `orchestrator: brief <weekday> <day>`, whose final turn holds the brief and
 ends by sending one push line of at most 150 characters, leading with
 what to act on. The session SHALL stay open for the operator's reply, and
@@ -36,7 +36,7 @@ SHALL be closed by the existing idle sweep, not by the run.
 
 #### Scenario: Next day's sweep
 - **WHEN** a session is opened more than 12 h after the brief went idle
-- **THEN** the brief session is closed on the server
+- **THEN** the brief session is closed
 
 ### Requirement: At most one brief per day
 A run SHALL NOT open a second brief session for a day whose run record

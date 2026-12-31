@@ -25,7 +25,7 @@ traffic light per area.
     and every recruited developer's repo has the gate's hooks for Copilot
     dev tasks
   - **harness:** no roster agent names `harness: claude`
-  - **phone:** the OpenCode server unit is active, no Claude Remote Control
+  - **phone:** the instance names a front-end, no Claude Remote Control
     unit is enabled, and lingering is enabled
   - **schedule:** timers and `schedule.json` agree in both directions
   - **dev tasks:** every open dev task's worktree exists and its session is
@@ -135,7 +135,7 @@ credential, company file or tracked file. Every other fix SHALL be shown
 to the operator and run only after their yes.
 
 #### Scenario: Unit restart
-- **WHEN** the report's only red item is a stopped OpenCode server unit
+- **WHEN** the report's only red or amber item is a stopped pulse unit
 - **THEN** the orchestrator restarts it and tells the operator what it did
 
 #### Scenario: Connector re-authorisation
@@ -251,55 +251,6 @@ when there is no problem, red with one line per problem otherwise.
 #### Scenario: Agent without an approval
 - **WHEN** an agent's provider has no approval for the agent's org
 - **THEN** the area is red and names the agent, the provider and the org
-
-### Requirement: The passive check covers the OpenCode server
-The doctor SHALL report one `opencode` area that fails on: the unit missing,
-disabled or inactive; a health task whose last record says the server did not
-answer; an enabled `claude-rc-*` unit; and a Tailscale address that no longer
-matches the one in the unit. It SHALL NOT read the account folder, the password
-or call the authenticated API.
-
-#### Scenario: Server down
-- **WHEN** the unit is inactive
-- **THEN** the area is red and names `systemctl --user status retinue-opencode`
-
-#### Scenario: Session missing
-- **WHEN** the server answers and no orchestrator session is open
-- **THEN** the area stays green
-
-#### Scenario: Health record failed
-- **WHEN** the health task's last record says the server did not answer
-- **THEN** the area is amber and names the server unit's log
-
-#### Scenario: Stale address
-- **WHEN** the Tailscale IPv4 differs from the unit's hostname
-- **THEN** the area is red and names `oc_service.py install`
-
-#### Scenario: Password never read
-- **WHEN** the check runs
-- **THEN** it reads the unit text, the unauthenticated health answer and the
-  health task's state file, and never the env file
-
-### Requirement: The OpenCode area reports the binary the engine resolves
-The area SHALL report the OpenCode binary the engine resolves for shell
-entry points (the instance's `opencode.bin`, else PATH): green naming the
-path when it resolves, red when nothing resolves or the configured path is
-missing, and amber when it differs from the binary the installed unit runs.
-
-#### Scenario: Binary resolved
-- **WHEN** the engine resolves the OpenCode binary
-- **THEN** the area has a green line naming the resolved path
-
-#### Scenario: No binary for shell entry points
-- **WHEN** `opencode.bin` is unset and `opencode` is not on PATH, while the
-  unit runs from an absolute path
-- **THEN** the area is red and names setting `opencode.bin` in
-  `instance.json` to the unit's binary
-
-#### Scenario: Shell and server disagree
-- **WHEN** the resolved binary differs from the binary in the unit's command
-  line
-- **THEN** the area is amber and names both paths
 
 ### Requirement: The passive check covers agent mail
 `doctor.py` SHALL check the agent mailbox, at no model cost, in a `mailbox`
@@ -441,27 +392,6 @@ with the import line to use.
 - **THEN** the doctor reports it red, giving the pack's `role.md` import
   line
 
-### Requirement: The doctor checks the front-end
-When the instance names a front-end, the doctor SHALL report a `front-end`
-area: the service is active; the installed version matches the pin; the
-managed policy is present with telemetry and Connect off; the OpenCode
-provider points at the gated server; the gate covers the front-end's
-stores; and how many session opens fell back to the server in the last
-seven days. With no front-end named, the area SHALL say so and stay green.
-
-#### Scenario: Healthy
-- **WHEN** every check passes and nothing fell back this week
-- **THEN** the area is green
-
-#### Scenario: Fallbacks
-- **WHEN** session opens fell back to the server this week
-- **THEN** the area is amber and names the count and the last reason
-
-#### Scenario: Ungated threads possible
-- **WHEN** the provider runs a managed local server, or the gate does not
-  cover the front-end's stores
-- **THEN** the area is red
-
 ### Requirement: The doctor refuses the Claude harness
 The passive check SHALL report red, per agent, any roster record that names
 `harness: claude`. The fix SHALL be the roster edit that moves the agent to
@@ -523,3 +453,53 @@ only report about it.
 #### Scenario: Running the checkout on purpose
 - **WHEN** the engine's entry names a `dev` checkout and units point into it
 - **THEN** the doctor shows only the amber release row
+
+### Requirement: The doctor reports the front-end every session needs
+The doctor SHALL report a `front-end` area: the CLI is installed; a version is
+pinned; the installed managed policy matches the instance's; and the service
+answers. It SHALL be red when any of these fails, or when the instance names no
+front-end, since no session can open. It SHALL NOT run the front-end's CLI.
+
+#### Scenario: Healthy
+- **WHEN** every check passes
+- **THEN** the area is green
+
+#### Scenario: Service stopped
+- **WHEN** nothing answers on the service's port
+- **THEN** the area is red and names installing the service
+
+#### Scenario: No front-end named
+- **WHEN** the instance has no `front_end`
+- **THEN** the area is red, saying no session can open
+
+### Requirement: The OpenCode area names the binary the engine resolves
+The area SHALL report the OpenCode binary the engine resolves (the instance's
+`opencode.bin`, else PATH): green naming the path when it resolves, red when
+nothing resolves or the configured path is missing.
+
+#### Scenario: Binary resolved
+- **WHEN** the engine resolves the OpenCode binary
+- **THEN** the area has a green line naming the resolved path
+
+#### Scenario: No binary
+- **WHEN** `opencode.bin` is unset and `opencode` is not on PATH
+- **THEN** the area is red and names setting `opencode.bin` in `instance.json`
+
+### Requirement: The passive check covers the OpenCode that T3 starts
+The `opencode` area SHALL be red when the wrapper would refuse to start. It
+SHALL be amber when an old server unit is still installed or when mail delivery
+has not run in the last ten minutes. A stopped OpenCode SHALL NOT be a fault.
+The check SHALL NOT read any login or password. Which binary the front-end's
+provider names is not checked, since the front-end's data is not read.
+
+#### Scenario: OpenCode stopped by T3
+- **WHEN** no session has run for an hour and no OpenCode process exists
+- **THEN** the area is green
+
+#### Scenario: Wrong version
+- **WHEN** the installed OpenCode is not the pinned version
+- **THEN** the area is red and names both versions
+
+#### Scenario: Delivery stopped
+- **WHEN** the delivery timer has not run for ten minutes
+- **THEN** the area is amber and names the unit
